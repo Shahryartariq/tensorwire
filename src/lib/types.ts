@@ -83,10 +83,21 @@ export interface FeedResult {
   error?: string;
 }
 
+/** How one feed did on the last refresh. */
+export interface FeedStatus {
+  slug: string;
+  ok: boolean;
+  fetchedAt: number;
+  error?: string;
+  /** Stories it had, and how many of them can be read here. */
+  stories: number;
+  readable: number;
+}
+
 export interface Wire {
   now: number;
   sample: boolean;
   stories: Story[];
   clusters: Cluster[];
-  feeds: FeedResult[];
+  feeds: FeedStatus[];
 }

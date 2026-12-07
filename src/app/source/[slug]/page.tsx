@@ -15,7 +15,7 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/sou
   const path = `/source/${source.slug}`;
   const title = `Latest AI news from ${source.name}`;
   // Search results show about 160 characters; the update note goes only when it fits.
-  const note = " The latest posts, updated every 15 minutes.";
+  const note = " The latest posts, updated every hour.";
   const description = source.about.length + note.length <= 160 ? source.about + note : source.about;
   return pagedMeta({ title, description, ...pageMeta(path, title, description) }, path, readPage((await searchParams).page) ?? 1);
 }

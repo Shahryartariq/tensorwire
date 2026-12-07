@@ -33,7 +33,7 @@ export default function AboutPage() {
           Tensorwire reads the public RSS and Atom feeds of {SOURCES.length} <Link href="/sources">sources</Link>: lab
           and company blogs such as OpenAI, Google DeepMind, Apple and Hugging Face, newsrooms such as TechCrunch, The
           Verge, IEEE Spectrum and MIT Technology Review, and independent writers such as Simon Willison, Nathan Lambert
-          and Ethan Mollick. Each feed is read again every 15 minutes.
+          and Ethan Mollick. Each feed is read again every hour.
         </p>
         <p>
           For each story you see the headline, a short excerpt when the feed provides one, the source and the time. The

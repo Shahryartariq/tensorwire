@@ -38,7 +38,7 @@ export const viewport: Viewport = {
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Reading the request makes every page render per request: the CSP nonce the proxy put in x-nonce
-  // is new each time, and the news is fresh (the feeds themselves are cached for 15 minutes).
+  // is new each time, and the news is fresh (the grouped stories are cached for an hour).
   const nonce = (await headers()).get("x-nonce") ?? undefined;
   const gaId = measurementId();
   return (

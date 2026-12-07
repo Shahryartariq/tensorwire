@@ -59,7 +59,7 @@ export function AboutPanel() {
         How this works
       </h2>
       <p>
-        Tensorwire reads {SOURCES.length} AI news feeds every 15 minutes. When several outlets report the same news, you see it once,
+        Tensorwire reads {SOURCES.length} AI news feeds every hour. When several outlets report the same news, you see it once,
         with every source listed. Lab and company posts are marked <span className="official">Official</span>.
       </p>
       <p>

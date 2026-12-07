@@ -82,6 +82,8 @@ function allowlist(articleUrl: string): sanitizeHtml.IOptions {
  */
 export function readingMinutes(html: string | undefined, articleUrl: string): number | undefined {
   if (!html) return undefined;
+  // Cleaning only removes words, so a body too short before cleaning is too short after it.
+  if (countWords(plainText(html)) < READABLE_WORDS) return undefined;
   const text = plainText(sanitizeHtml(html, allowlist(articleUrl)));
   const words = countWords(text);
   if (words < READABLE_WORDS || isCutOff(text)) return undefined;

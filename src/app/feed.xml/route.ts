@@ -3,8 +3,8 @@ import { SITE_NAME, TAGLINE, absolute } from "@/lib/site";
 import { sourceName } from "@/lib/sources";
 import { topicBySlug } from "@/lib/topics";
 
-/** Rebuilt at most every 15 minutes, the same rhythm as the source feeds. */
-export const revalidate = 900;
+/** Rebuilt at most every hour, the same rhythm as the source feeds. */
+export const revalidate = 3600;
 
 function escape(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
@@ -51,7 +51,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
-      "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600",
+      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=3600",
     },
   });
 }

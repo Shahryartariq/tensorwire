@@ -42,7 +42,7 @@ export function pageHref(path: string, page: number, query: Record<string, strin
 
 /**
  * Metadata for page 2 and later: its own title and canonical URL, and kept out of search results
- * (the pages shift every 15 minutes) while search engines still follow the links on them.
+ * (the pages shift every hour) while search engines still follow the links on them.
  */
 export function pagedMeta(meta: Metadata, path: string, page: number): Metadata {
   if (page <= 1) return meta;

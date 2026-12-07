@@ -2,7 +2,7 @@
 
 **Live: [tensorwire.vercel.app](https://tensorwire.vercel.app)**
 
-Today's AI news on one page. Tensorwire reads 58 feeds, from AI labs, newsrooms and independent builders, every 15 minutes. When several outlets report the same news, it shows up once with every source listed, and the story most outlets are covering leads the page.
+Today's AI news on one page. Tensorwire reads 58 feeds, from AI labs, newsrooms and independent builders, every hour. When several outlets report the same news, it shows up once with every source listed, and the story most outlets are covering leads the page.
 
 <p align="center">
   <img src="docs/screenshot.png" alt="Tensorwire front page: the most covered story in a navy band, then the latest AI news grouped by age, with coverage cells, sources and topics" width="72%">
@@ -48,8 +48,8 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
 | Language | TypeScript (strict) |
 | UI | React 19, hand-written CSS, Schibsted Grotesk self-hosted from npm |
 | Feeds | RSS 2.0, RSS 1.0 and Atom parsed with [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser); text cleaned with [entities](https://github.com/fb55/entities) |
-| Caching | `unstable_cache` per feed, 15 minutes, on the Vercel Data Cache |
-| Tests | Vitest (80 unit and API tests), Playwright (95 end-to-end runs on desktop and mobile), axe-core accessibility checks |
+| Caching | The grouped stories in one `unstable_cache` entry on the Vercel Data Cache, rebuilt every hour; reader pages cached a day |
+| Tests | Vitest (88 unit and API tests), Playwright (95 end-to-end runs on desktop and mobile), axe-core accessibility checks |
 | CI | GitHub Actions: dependency audit, lint, type check, unit tests, build, end-to-end tests; Dependabot weekly |
 | Hosting | Vercel |
 
@@ -57,12 +57,13 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
 
 ```
 58 RSS/Atom feeds ──▶ fetch + parse ──▶ clean + filter ──▶ topics ──▶ group ──▶ pages, RSS, sitemap
-                      (each cached       (plain text,       (keyword   (same news
-                       15 minutes)        safe URLs,         rules)     → one story)
+                      (every hour)       (plain text,       (keyword   (same news
+                                         safe URLs,         rules)     → one story)
                                           per-source rules)
 ```
 
-- **Each feed is fetched and cached on its own** (`src/lib/feeds.ts`). A slow or broken feed never holds up the others: it times out after 10 seconds, is reported on the sources page, and the rest of the site carries on. Only the cleaned stories are cached, not the raw XML, which can be several megabytes.
+- **The feeds are read once an hour, not per visit** (`src/lib/load.ts`). One cached entry holds the cleaned, grouped stories; every page view reuses it, and the next refresh runs in the background. A slow or broken feed never holds up the others: it times out after 10 seconds and is reported on the sources page. If most feeds fail at once, the previous copy stays up.
+- **Crawlers skip the pages that cost the most and aren't indexed anyway**: reader views, search results and older-story pages (`robots.ts`).
 - **Everything after the fetch is pure functions with unit tests**: parsing (`parse.ts`), cleaning and filtering (`stories.ts`), topics (`topics.ts`) and grouping (`cluster.ts`).
 - **Feed text is treated as untrusted.** HTML is reduced to plain text and rendered as text by React, never as HTML. Links must be `http(s)`, tracking parameters are removed, and responses over 5 MB are refused.
 - **Some sources cover more than AI**, so per-source rules keep only the relevant posts. NVIDIA loses its gaming posts, MIT Technology Review its sponsored posts, and Simon Willison's blog only keeps posts tagged AI or LLMs.
