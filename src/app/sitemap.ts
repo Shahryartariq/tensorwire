@@ -6,7 +6,7 @@ import { SOURCES } from "@/lib/sources";
 import { TOPICS } from "@/lib/topics";
 import type { Cluster } from "@/lib/types";
 
-export const revalidate = 900;
+export const revalidate = 3600;
 
 const newest = (clusters: Cluster[]) => (clusters[0] ? new Date(clusters[0].latest) : undefined);
 

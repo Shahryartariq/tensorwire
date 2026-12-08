@@ -11,8 +11,14 @@ import { toStories } from "./stories";
 import { safeUrl, urlKey } from "./text";
 import type { FeedResult, RawItem } from "./types";
 
-/** How often each feed is read again, in seconds. */
-export const REFRESH_SECONDS = 15 * 60;
+/**
+ * How often the feeds are read again, in seconds. Reading and grouping 58 feeds is the expensive part
+ * of the site; every page view in between reuses the result (see getWire in load.ts).
+ */
+export const REFRESH_SECONDS = 60 * 60;
+
+/** A post's text rarely changes after it's published, and each reader view costs a feed download. */
+const ARTICLE_SECONDS = 24 * 60 * 60;
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
@@ -99,8 +105,8 @@ async function readArticle(slug: string, url: string): Promise<ReaderText | null
   return cleanArticle(item.body, url);
 }
 
-/** Articles are cached for an hour: a post's text rarely changes, and each one is a feed download. */
-const cachedArticle = unstable_cache(readArticle, ["article", "v1"], { revalidate: 3600, tags: ["articles"] });
+/** Articles are cached for a day: a post's text rarely changes, and each one is a feed download. */
+const cachedArticle = unstable_cache(readArticle, ["article", "v1"], { revalidate: ARTICLE_SECONDS, tags: ["articles"] });
 
 /** A story's text for the reader view, or null when there's nothing to show. Never throws. */
 export async function getArticle(slug: string, url: string): Promise<ReaderText | null> {
@@ -111,12 +117,6 @@ export async function getArticle(slug: string, url: string): Promise<ReaderText 
     return null;
   }
 }
-
-/**
- * Each feed's cleaned stories are cached on their own for 15 minutes, so one slow or broken
- * feed never holds up the others. The cached value is small; the raw XML (up to a few MB) isn't stored.
- */
-const cachedFeed = unstable_cache(readFeed, ["feed", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
 
 /**
  * Runs `task` over `items` with at most `limit` running at once, keeping the order. Reading dozens
@@ -138,7 +138,10 @@ export async function mapLimit<T, R>(items: readonly T[], limit: number, task: (
 /** How many feeds are downloaded at once. */
 const CONCURRENT_FEEDS = 8;
 
-/** Every source's latest stories, and the time they count as "now". */
+/**
+ * Every source's latest stories, read now, and the time they count as "now". Called once per
+ * refresh by the cached wire, so the feeds themselves aren't cached separately.
+ */
 export async function readAllFeeds(): Promise<{ now: number; sample: boolean; feeds: FeedResult[] }> {
   if (usingSampleData()) {
     const feeds = SOURCES.map((source) => ({
@@ -149,6 +152,6 @@ export async function readAllFeeds(): Promise<{ now: number; sample: boolean; fe
     }));
     return { now: SAMPLE_NOW, sample: true, feeds };
   }
-  const feeds = await mapLimit(SOURCES, CONCURRENT_FEEDS, (source) => cachedFeed(source.slug));
+  const feeds = await mapLimit(SOURCES, CONCURRENT_FEEDS, (source) => readFeed(source.slug));
   return { now: Date.now(), sample: false, feeds };
 }

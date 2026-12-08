@@ -1,20 +1,31 @@
 import "server-only";
 
+import { unstable_cache } from "next/cache";
 import { cache } from "react";
 
-import { clusterStories } from "./cluster";
-import { readAllFeeds } from "./feeds";
+import { clusterStories, toCluster } from "./cluster";
+import { REFRESH_SECONDS, readAllFeeds, usingSampleData } from "./feeds";
 import { SOURCES } from "./sources";
 import { urlKey } from "./text";
-import type { Cluster, Story, TopicSlug, Wire } from "./types";
+import type { Cluster, FeedResult, FeedStatus, Story, TopicSlug, Wire } from "./types";
 
 const SOURCE_MAP = new Map(SOURCES.map((s) => [s.slug, s]));
 
-/** All stories, grouped, once per request. */
-export const getWire = cache(async (): Promise<Wire> => {
-  const { now, sample, feeds } = await readAllFeeds();
+/** What the cache keeps: every story once, the groups as positions in that list, and how each feed did. */
+export interface StoredWire {
+  stories: Story[];
+  groups: number[][];
+  feeds: FeedStatus[];
+}
 
-  // The same URL from two feeds (a lab post that also hit Hacker News) is shown once, under the first source.
+/**
+ * The Data Cache refuses entries over 2 MB, and then every page view would read and group the feeds
+ * again. A full wire is about 1 MB; past this size the oldest stories are left out.
+ */
+export const STORED_LIMIT = 1_500_000;
+
+/** Every story once, newest first. The same URL from two feeds is shown under the first source. */
+function uniqueStories(feeds: FeedResult[]): Story[] {
   const seen = new Set<string>();
   const stories: Story[] = [];
   for (const feed of feeds) {
@@ -25,9 +36,68 @@ export const getWire = cache(async (): Promise<Wire> => {
       stories.push(story);
     }
   }
-  stories.sort((a, b) => b.publishedAt - a.publishedAt);
+  return stories.sort((a, b) => b.publishedAt - a.publishedAt);
+}
 
-  return { now, sample, stories, clusters: clusterStories(stories, SOURCE_MAP), feeds };
+/** Groups the stories and packs the result for the cache. */
+export function packWire(feeds: FeedResult[], limit = STORED_LIMIT): StoredWire {
+  const status = feeds.map(({ slug, ok, fetchedAt, error, stories }) => ({
+    slug,
+    ok,
+    fetchedAt,
+    ...(error ? { error } : {}),
+    stories: stories.length,
+    readable: stories.filter((story) => story.read).length,
+  }));
+  let stories = uniqueStories(feeds);
+  for (;;) {
+    const position = new Map(stories.map((story, i) => [story, i]));
+    const groups = clusterStories(stories, SOURCE_MAP).map((c) => c.stories.map((story) => position.get(story)!));
+    const stored = { stories, groups, feeds: status };
+    const size = JSON.stringify(stored).length;
+    if (size <= limit || stories.length <= 100) return stored;
+    console.warn(`[wire] ${size} bytes is too much to cache; leaving out the oldest stories`);
+    stories = stories.slice(0, Math.floor(stories.length * 0.9));
+  }
+}
+
+/** The wire for one request, rebuilt from what the cache keeps. */
+export function unpackWire(stored: StoredWire, now: number, sample: boolean): Wire {
+  const clusters = stored.groups.map((group) => toCluster(group.map((i) => stored.stories[i])));
+  return { now, sample, stories: stored.stories, clusters, feeds: stored.feeds };
+}
+
+/**
+ * Reads every feed and groups the stories. Throws when most feeds failed (a network problem on our
+ * side rather than the sources'): the cache then keeps serving the last good wire.
+ */
+async function buildWire(): Promise<StoredWire> {
+  const { feeds } = await readAllFeeds();
+  const loaded = feeds.filter((f) => f.ok).length;
+  if (loaded < feeds.length / 2) throw new Error(`only ${loaded} of ${feeds.length} feeds loaded`);
+  return packWire(feeds);
+}
+
+/**
+ * Grouping a thousand stories compares every pair, a few hundred milliseconds of CPU, so it runs once
+ * per refresh and not per page view. When the copy is older than an hour, the next view still gets it
+ * at once and the feeds are read again in the background.
+ */
+const cachedWire = unstable_cache(buildWire, ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
+
+/** All stories, grouped, once per request. */
+export const getWire = cache(async (): Promise<Wire> => {
+  if (usingSampleData()) {
+    const { now, feeds } = await readAllFeeds();
+    return unpackWire(packWire(feeds), now, true);
+  }
+  try {
+    return unpackWire(await cachedWire(), Date.now(), false);
+  } catch (error) {
+    // No copy yet and the feeds didn't load: the pages say so, and the next view tries again.
+    console.error(`[wire] ${error instanceof Error ? error.message : "could not be built"}`);
+    return { now: Date.now(), sample: false, stories: [], clusters: [], feeds: [] };
+  }
 });
 
 export function inTopic(cluster: Cluster, topic: TopicSlug): boolean {

@@ -8,7 +8,7 @@ describe("GET /feed.xml", () => {
     vi.stubEnv("NEWS_SAMPLE_DATA", "1");
     const response = await GET();
     expect(response.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
-    expect(response.headers.get("cache-control")).toContain("s-maxage=900");
+    expect(response.headers.get("cache-control")).toContain("s-maxage=3600");
     const xml = await response.text();
     const doc = new XMLParser({ ignoreAttributes: false }).parse(xml);
     const items = doc.rss.channel.item;

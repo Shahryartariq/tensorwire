@@ -6,5 +6,5 @@ export const size = OG_SIZE;
 export const contentType = "image/png";
 
 export default function Image() {
-  return ogImage("Today's AI news, in one feed", `${SOURCES.length} sources, updated every 15 minutes`);
+  return ogImage("Today's AI news, in one feed", `${SOURCES.length} sources, updated every hour`);
 }

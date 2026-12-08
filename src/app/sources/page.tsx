@@ -9,7 +9,7 @@ import { agoLong } from "@/lib/time";
 import type { SourceKind } from "@/lib/types";
 
 const description =
-  `The ${SOURCES.length} AI news sources Tensorwire reads every 15 minutes: lab blogs, newsrooms and independent builders, with the latest status of each feed.`;
+  `The ${SOURCES.length} AI news sources Tensorwire reads every hour: lab blogs, newsrooms and independent builders, with the latest status of each feed.`;
 
 export const metadata: Metadata = {
   title: "Sources",
@@ -28,7 +28,7 @@ export default async function SourcesPage() {
           <h1>Sources</h1>
           <div className="band-intro">
             <p>
-              Tensorwire reads these feeds every 15 minutes. It shows each story&apos;s headline, a short excerpt where the
+              Tensorwire reads these feeds every hour. It shows each story&apos;s headline, a short excerpt where the
               feed provides one, and a link to the original. Some feeds also cover other subjects; for those, only the AI
               posts are kept.
             </p>
@@ -42,8 +42,8 @@ export default async function SourcesPage() {
             <ul className="source-list">
               {SOURCES.filter((s) => s.kind === kind).map((source) => {
                 const feed = wire.feeds.find((f) => f.slug === source.slug);
-                const count = feed?.stories.length ?? 0;
-                const readable = feed?.stories.filter((story) => story.read).length ?? 0;
+                const count = feed?.stories ?? 0;
+                const readable = feed?.readable ?? 0;
                 return (
                   <li key={source.slug}>
                     <h3>

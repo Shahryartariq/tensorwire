@@ -47,7 +47,7 @@ export function isNews(title: string): boolean {
 
 /** Clean, filter and label one source's items. Pure: `now` is passed in so tests are repeatable. */
 export function toStories(source: Source, items: RawItem[], now: number): Story[] {
-  const stories: Story[] = [];
+  const stories: { story: Story; body?: string }[] = [];
   const seen = new Set<string>();
 
   for (const item of items) {
@@ -71,20 +71,28 @@ export function toStories(source: Source, items: RawItem[], now: number): Story[
 
     const summary = source.summaries !== false && usefulSummary(text, title, categories) ? excerpt(text) : undefined;
     const discussion = safeUrl(item.comments) ?? undefined;
-    const read = readingMinutes(item.body, url);
 
     stories.push({
-      id: hashId(key),
-      source: source.slug,
-      title,
-      url,
-      publishedAt,
-      ...(summary ? { summary } : {}),
-      topics: topicsFor(title, source.summaries === false ? "" : text, categories),
-      ...(discussion && discussion !== url ? { discussion } : {}),
-      ...(read ? { read } : {}),
+      story: {
+        id: hashId(key),
+        source: source.slug,
+        title,
+        url,
+        publishedAt,
+        ...(summary ? { summary } : {}),
+        topics: topicsFor(title, source.summaries === false ? "" : text, categories),
+        ...(discussion && discussion !== url ? { discussion } : {}),
+      },
+      body: item.body,
     });
   }
 
-  return stories.sort((a, b) => b.publishedAt - a.publishedAt).slice(0, PER_SOURCE);
+  // Reading time means cleaning the post's HTML, the slowest step, so only for the stories kept.
+  return stories
+    .sort((a, b) => b.story.publishedAt - a.story.publishedAt)
+    .slice(0, PER_SOURCE)
+    .map(({ story, body }) => {
+      const read = readingMinutes(body, story.url);
+      return read ? { ...story, read } : story;
+    });
 }
