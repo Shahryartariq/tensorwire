@@ -45,7 +45,7 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
 | Area | Choice |
 |---|---|
 | Framework | [Next.js 16](https://nextjs.org) (App Router, Server Components, Route Handlers, Proxy) |
-| Language | TypeScript (strict) |
+| Language | TypeScript 7 (strict). ESLint can't use version 7 yet, so `typescript` in `package.json` points to version 6 and `tsc` comes from `@typescript/native` |
 | UI | React 19, hand-written CSS, Schibsted Grotesk self-hosted from npm |
 | Feeds | RSS 2.0, RSS 1.0 and Atom parsed with [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser); text cleaned with [entities](https://github.com/fb55/entities) |
 | Caching | The grouped stories in one `unstable_cache` entry on the Vercel Data Cache, rebuilt every hour; reader pages cached a day |
