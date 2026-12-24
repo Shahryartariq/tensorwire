@@ -367,6 +367,8 @@ main:focus {
   gap: 1.5rem;
   overflow-x: auto;
   scrollbar-width: none;
+  /* Room for the last section to scroll out from under the fade. */
+  padding-inline-end: 2.5rem;
 }
 
 .sections {
@@ -377,6 +379,10 @@ main:focus {
 @media (min-width: 70rem) {
   .sections {
     mask-image: none;
+  }
+
+  .sections ul {
+    padding-inline-end: var(--gutter);
   }
 }
 
@@ -823,6 +829,16 @@ main:focus {
 .also a,
 .discussion {
   color: var(--ink);
+}
+
+/* A taller area to tap around the small links, without moving anything. */
+.story-source,
+.also a,
+.discussion,
+.tag,
+.footer-links a {
+  padding-block: 0.3rem;
+  margin-block: -0.3rem;
 }
 
 .tags {

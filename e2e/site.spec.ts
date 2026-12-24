@@ -84,6 +84,37 @@ test.describe("front page", () => {
     expect(await page.locator(".story.is-new").count()).toBeGreaterThan(0);
   });
 
+  test("a look at one topic doesn't use up what is new on the front page", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForFunction(() => localStorage.getItem("tensorwire:seen") !== null);
+    await page.evaluate(() => localStorage.setItem("tensorwire:seen", String(Number(localStorage.getItem("tensorwire:seen")) - 24 * 3_600_000)));
+    await page.goto("/topic/models");
+    await expect(page.locator(".new-since")).toBeVisible();
+    await page.goto("/");
+    await expect(page.locator(".new-since")).toBeVisible();
+    // The topic itself has been seen.
+    await page.evaluate(() => localStorage.removeItem("tensorwire:seen"));
+    await page.goto("/topic/models");
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator(".new-since")).toHaveCount(0);
+  });
+
+  test("works when the browser blocks storage", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", { get: () => { throw new DOMException("Blocked", "SecurityError"); } });
+    });
+    await page.goto("/");
+    await page.getByRole("radio", { name: "Dark" }).check({ force: true });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator(".story").first()).toBeVisible();
+    await page.locator(".reader-link").first().click();
+    const larger = page.getByRole("button", { name: "Larger text" });
+    await larger.click();
+    await larger.click();
+    await expect(page.locator("html")).toHaveAttribute("data-reader-size", "xl");
+    await expect(larger).toBeDisabled();
+  });
+
   test("is accessible and fits the screen", async ({ page }) => {
     await page.goto("/");
     await expectAccessible(page);
@@ -126,6 +157,29 @@ test.describe("sections", () => {
     expect(await rows.count()).toBeGreaterThan(3);
     await expect(page.locator(".story", { hasText: "Fal doubles its valuation" })).toHaveCount(1);
     await expectAccessible(page);
+  });
+
+  test("the current section is in view, also when the list of sections scrolls sideways", async ({ page }) => {
+    const inView = () =>
+      page.locator('.sections [aria-current="page"]').evaluate((link) => {
+        const { left, right } = link.getBoundingClientRect();
+        return left >= 0 && right <= window.innerWidth;
+      });
+    for (const path of ["/topic/business", "/topic/policy", "/labs", "/"]) {
+      await page.goto(path);
+      await expect.poll(inView, path).toBe(true);
+    }
+    // And after a click, when the page isn't loaded anew.
+    await page.getByRole("region", { name: "Browse by topic" }).getByRole("link", { name: /^Business/ }).click();
+    await expect(page).toHaveURL(/\/topic\/business$/);
+    await expect.poll(inView).toBe(true);
+  });
+
+  test("a source's stories are in the order the source published them", async ({ page }) => {
+    await page.goto("/source/techcrunch");
+    const times = await page.locator(".story").evaluateAll((rows) => rows.map((row) => Number((row as HTMLElement).dataset.ts)));
+    expect(times.length).toBeGreaterThan(3);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
   });
 
   test("the labs page shows only official posts", async ({ page }) => {
@@ -174,6 +228,25 @@ test.describe("search", () => {
     await expect(page.getByRole("status")).toHaveText("1 story found.");
     await expect(page.locator(".story")).toHaveCount(1);
     await expect(box).toHaveValue("pando");
+  });
+
+  test("goes through the pages of a long result, and back to the search before", async ({ page }) => {
+    await page.goto("/search?q=ai");
+    await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: /Older stories/ }).click();
+    await expect(page).toHaveURL(/\/search\?q=ai&page=2$/);
+    await expect(page.getByRole("status")).toContainText(/page 2 of \d+/);
+    await expect(page.getByRole("searchbox")).toHaveValue("ai");
+    await page.goBack();
+    await expect(page).toHaveURL(/\/search\?q=ai$/);
+  });
+
+  test("takes a very long or odd query without an error", async ({ request }) => {
+    for (const q of ["a".repeat(5000), "(((+++***", "%00", "\u202e\u0000x", "'\"><img src=x onerror=alert(1)>"]) {
+      const response = await request.get(`/search?q=${encodeURIComponent(q)}`);
+      expect(response.status(), q.slice(0, 20)).toBe(200);
+      expect(await response.text()).not.toContain("<img src=x");
+    }
+    expect((await request.get("/search?q=one&q=two")).status()).toBe(200);
   });
 
   test("explains when nothing matches", async ({ page }) => {
@@ -280,6 +353,9 @@ test.describe("search engines", () => {
     const feed = await request.get("/feed.xml");
     expect(feed.headers()["content-type"]).toContain("application/rss+xml");
     expect((await feed.text()).match(/<item>/g)).toHaveLength(50);
+    // Built for the request from the current news, not a copy saved when the site was built.
+    expect(feed.headers()["x-nextjs-prerender"]).toBeUndefined();
+    expect((await request.get("/sitemap.xml")).headers()["x-nextjs-prerender"]).toBeUndefined();
   });
 
   test("addresses with broken escapes are 404s, not server errors", async ({ request }) => {
@@ -311,6 +387,14 @@ test.describe("security", () => {
     expect(first.headers()["x-content-type-options"]).toBe("nosniff");
     expect(first.headers()["strict-transport-security"]).toContain("max-age=");
     expect(first.headers()["x-powered-by"]).toBeUndefined();
+  });
+
+  test("404 pages have the policy too", async ({ request }) => {
+    for (const path of ["/nope", "/topic/nope", "/source/nope", "/?page=x", "/read/zzzzzzz"]) {
+      const response = await request.get(path);
+      expect(response.status(), path).toBe(404);
+      expect(response.headers()["content-security-policy"], path).toMatch(/'nonce-[^']+'/);
+    }
   });
 
   test("links to articles are plain http(s) links", async ({ page }) => {
