@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { FeedWarning } from "@/components/FeedNote";
 import { Section } from "@/components/Section";
 import { fromSource, getWire } from "@/lib/load";
 import { pageMeta } from "@/lib/site";
 import { sourceBySlug } from "@/lib/sources";
 import { pagedMeta, readPage } from "@/lib/paging";
-import { agoLong } from "@/lib/time";
 import type { Cluster } from "@/lib/types";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/source/[slug]">): Promise<Metadata> {
@@ -46,7 +46,7 @@ export default async function SourcePage({ params, searchParams }: PageProps<"/s
           <a href={source.homepage} rel="noopener">
             Visit {source.name}
           </a>
-          {feed && !feed.ok && <span className="warn">The feed didn&apos;t load {agoLong(feed.fetchedAt, wire.now)}.</span>}
+          <FeedWarning feed={feed} now={wire.now} />
         </p>
       }
       emptyText={`Nothing from ${source.name} in the last three weeks.`}
