@@ -2,19 +2,19 @@
 
 import { useEffect, useState } from "react";
 
-const KEY = "tensorwire:seen";
+import { lastSeen, rememberSeen } from "@/lib/seen";
 
 /**
- * Marks stories that arrived since the reader's last visit. Remembers only the time of the
- * newest story seen, on this device. Without JavaScript or storage, nothing changes.
+ * Marks stories that arrived in this list since the reader's last visit to it. Remembers only the
+ * time of the newest story seen, on this device. Without JavaScript or storage, nothing changes.
  */
-export function NewSince({ newest }: { newest: number }) {
+export function NewSince({ newest, path = "/" }: { newest: number; path?: string }) {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
     let last = 0;
     try {
-      last = Number(window.localStorage.getItem(KEY) ?? 0);
+      last = lastSeen(window.localStorage, path);
     } catch {
       return;
     }
@@ -32,11 +32,11 @@ export function NewSince({ newest }: { newest: number }) {
       setCount(n);
     }
     try {
-      if (newest > last) window.localStorage.setItem(KEY, String(newest));
+      rememberSeen(window.localStorage, path, newest);
     } catch {
       // Storage can be full or blocked; the marker is a convenience.
     }
-  }, [newest]);
+  }, [newest, path]);
 
   if (count === 0) return null;
   return (
