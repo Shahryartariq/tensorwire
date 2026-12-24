@@ -8,7 +8,7 @@ import { REFRESH_SECONDS, readAllFeeds, usingSampleData } from "./feeds";
 import { SOURCES } from "./sources";
 import { MAX_AGE } from "./stories";
 import { urlKey } from "./text";
-import type { Cluster, FeedResult, FeedStatus, Story, TopicSlug, Wire } from "./types";
+import type { Cluster, FeedResult, FeedStatus, Source, Story, TopicSlug, Wire } from "./types";
 
 const SOURCE_MAP = new Map(SOURCES.map((s) => [s.slug, s]));
 
@@ -193,6 +193,14 @@ export function searchWords(query: string): string[] {
     .map((w) => w.replace(/[^\p{L}\p{N}.+#-]/gu, "").replace(/^-+|[.-]+$/g, ""))
     .filter((w) => w.length > 1)
     .slice(0, 8);
+}
+
+const nameKey = (text: string) => searchWords(text).join(" ").replace(/^the /, "");
+
+/** The source whose whole name was searched: "The Verge", "verge" and "bens bites", but not "verge gemini". */
+export function sourceNamed(query: string): Source | undefined {
+  const key = nameKey(query);
+  return key ? SOURCES.find((source) => nameKey(source.name) === key) : undefined;
 }
 
 // "." and "+" are special in a regular expression. "gpt-5" also finds "GPT 5".

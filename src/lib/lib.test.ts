@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { clusterStories, leadCluster, mostCovered } from "./cluster";
-import { search, searchWords } from "./load";
+import { search, searchWords, sourceNamed } from "./load";
 import { cleanArticle } from "./reader";
 import { SAMPLE_NOW, sampleItems } from "./sample";
 import { SOURCES, sourceBySlug } from "./sources";
@@ -393,6 +393,15 @@ describe("time", () => {
 });
 
 describe("sources", () => {
+  it("knows a source by its name, however it's typed", () => {
+    expect(sourceNamed("The Verge")?.slug).toBe("the-verge");
+    expect(sourceNamed("  verge ")?.slug).toBe("the-verge");
+    expect(sourceNamed("bens bites")?.name).toBe("Ben's Bites");
+    expect(sourceNamed("OPENAI")?.slug).toBe("openai");
+    for (const query of ["", "a", "the", "verge gemini", "open", "models"]) expect(sourceNamed(query), query).toBeUndefined();
+    for (const source of SOURCES) expect(sourceNamed(source.name)?.slug, source.name).toBe(source.slug);
+  });
+
   it("has unique slugs, https feeds and a description for each", () => {
     expect(new Set(SOURCES.map((s) => s.slug)).size).toBe(SOURCES.length);
     for (const source of SOURCES) {

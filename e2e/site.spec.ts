@@ -230,6 +230,14 @@ test.describe("search", () => {
     await expect(box).toHaveValue("pando");
   });
 
+  test("offers the source's own page when the search is its name", async ({ page }) => {
+    await page.goto("/search?q=the%20verge");
+    await page.getByRole("link", { name: "See every story from The Verge" }).click();
+    await expect(page).toHaveURL(/\/source\/the-verge$/);
+    await page.goto("/search?q=pando");
+    await expect(page.getByRole("link", { name: /See every story from/ })).toHaveCount(0);
+  });
+
   test("goes through the pages of a long result, and back to the search before", async ({ page }) => {
     await page.goto("/search?q=ai");
     await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: /Older stories/ }).click();
