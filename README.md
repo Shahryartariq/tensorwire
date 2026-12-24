@@ -22,9 +22,9 @@ Today's AI news on one page. Tensorwire reads 58 feeds, from AI labs, newsrooms 
 - **Coverage cells.** A row of up to four cells shows how many sources picked up a story, so the big stories stand out as you scroll.
 - **Official posts are marked**, so an announcement is never confused with reporting about it. [From the labs](https://tensorwire.vercel.app/labs) shows only those.
 - **Eight topics:** models, agents, open source, research, products, chips and compute, policy and safety, business. Each has its own page.
-- **A page per source** and a [sources page](https://tensorwire.vercel.app/sources) showing whether each feed loaded on its last check.
-- **Search** across headlines and summaries from the last three weeks.
-- **New since your last visit:** stories that arrived since you last looked are marked. Only a timestamp is stored, in your browser.
+- **A page per source** and a [sources page](https://tensorwire.vercel.app/sources) showing whether each feed loaded on its last check. When one doesn't, its stories from the last good check stay up and the page says when that was.
+- **Search** across headlines and summaries from the last three weeks. Apostrophes, accents and hyphens don't matter, and a pasted headline finds its story. Searching for a source by name also offers its page.
+- **New since your last visit:** stories that arrived since you last looked are marked, separately for the front page and each topic. Only the times are stored, in your browser.
 - **Two ways to read:** every story has a "Read on <publisher>" button. When the feed carries the whole post, it also gets "Read here · 4 min", the reader view. It opens the text alone on a quiet page: no menus, sidebar or footer, a serif reading font, a reading-progress bar, and text size, typeface and theme settings that are remembered. The text comes only from the publisher's own feed (never scraped from their website), images and embeds stay on the original, every page links to it, and reader pages are kept out of search engines. The [sources page](https://tensorwire.vercel.app/sources) shows which feeds carry full posts.
 - **Light, dark or system theme:** switch in the header. Your choice is saved in your browser and applied before the page paints, so a dark page never flashes white. Without a choice, the site follows your system setting.
 - **Its own [RSS feed](https://tensorwire.vercel.app/feed.xml)** with each story once.
@@ -49,7 +49,7 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
 | UI | React 19, hand-written CSS, Schibsted Grotesk self-hosted from npm |
 | Feeds | RSS 2.0, RSS 1.0 and Atom parsed with [fast-xml-parser](https://github.com/NaturalIntelligence/fast-xml-parser); text cleaned with [entities](https://github.com/fb55/entities) |
 | Caching | The grouped stories in one `unstable_cache` entry on the Vercel Data Cache, rebuilt every hour; reader pages cached a day |
-| Tests | Vitest (88 unit and API tests), Playwright (95 end-to-end runs on desktop and mobile), axe-core accessibility checks |
+| Tests | Vitest (173 unit and API tests), Playwright (115 end-to-end runs on desktop and mobile), axe-core accessibility checks |
 | CI | GitHub Actions: dependency audit, lint, type check, unit tests, build, end-to-end tests; Dependabot weekly |
 | Hosting | Vercel |
 
@@ -62,7 +62,8 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
                                           per-source rules)
 ```
 
-- **The feeds are read once an hour, not per visit** (`src/lib/load.ts`). One cached entry holds the cleaned, grouped stories; every page view reuses it, and the next refresh runs in the background. A slow or broken feed never holds up the others: it times out after 10 seconds and is reported on the sources page. If most feeds fail at once, the previous copy stays up.
+- **The feeds are read once an hour, not per visit** (`src/lib/load.ts`). One cached entry holds the cleaned, grouped stories; every page view reuses it, and the next refresh runs in the background. A slow or broken feed never holds up the others: it times out after 10 seconds, gets one more try with 20, and is reported on the sources page. Until it loads again, its stories from the last good check stay up. If most feeds fail at once, the previous copy stays up.
+- **The pages, the RSS feed and the sitemap share that one entry**, and visitors who arrive during a refresh wait for the same one instead of each starting their own. When there is no news to show at all, `feed.xml` answers `503` so feed readers keep what they have.
 - **Crawlers skip the pages that cost the most and aren't indexed anyway**: reader views, search results and older-story pages (`robots.ts`).
 - **Everything after the fetch is pure functions with unit tests**: parsing (`parse.ts`), cleaning and filtering (`stories.ts`), topics (`topics.ts`) and grouping (`cluster.ts`).
 - **Feed text is treated as untrusted.** HTML is reduced to plain text and rendered as text by React, never as HTML. Links must be `http(s)`, tracking parameters are removed, and responses over 5 MB are refused.
@@ -148,6 +149,8 @@ Add an entry to `SOURCES` in `src/lib/sources.ts`, with a slug, name, homepage, 
 1. Import this repository in Vercel. It detects Next.js; there are no settings to change.
 2. Optionally add `GA_MEASUREMENT_ID` and `GOOGLE_SITE_VERIFICATION` under **Settings → Environment Variables**.
 3. Deploy. Every push to `main` deploys again.
+
+Vercel compresses the pages itself, so `next.config.ts` turns Next.js's own compression off. To host the site elsewhere, put a web server that compresses (nginx, Caddy, a CDN) in front of `npm start`.
 
 ## Project structure
 
