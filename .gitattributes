@@ -1,0 +1,4 @@
+# LF on every machine: a Windows checkout with CRLF fails the stylesheet tests.
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
