@@ -29,8 +29,11 @@ export function isCutOff(text: string): boolean {
 /** Feeds often end posts with a link back to themselves; the reader page has its own. */
 const BOILERPLATE = /^(the post .+ appeared first on .+|this (post|article) .+ (first appeared|appeared first|was first published) on .+|continue reading.*|read more.*|read (the )?full (story|article|post).*|comments|\(?source\)?:?)$/i;
 
+/** Such lines are short; a long paragraph is part of the post, and slow to test. */
+const BOILERPLATE_MAX = 500;
+
 /** Screen-reader hints some sites put inside link text; the reader view's links don't open new tabs. */
-const NEW_TAB = /\s*\(?\s*opens in (a )?new (tab|window)\s*\)?/gi;
+const NEW_TAB = /\s{0,9}\(?\s{0,9}opens in (a )?new (tab|window)\s{0,9}\)?/gi;
 
 const MEDIA = /<(img|picture|video|audio|iframe|embed|object|svg)\b/gi;
 
@@ -107,7 +110,7 @@ export function cleanArticle(html: string, articleUrl: string): ReaderText {
     exclusiveFilter: (frame) => {
       if (frame.tag !== "p") return false;
       const text = frame.text.replace(NEW_TAB, "").replace(/\s+/g, " ").trim();
-      return !text || BOILERPLATE.test(text);
+      return !text || (text.length <= BOILERPLATE_MAX && BOILERPLATE.test(text));
     },
   });
   const words = countWords(plainText(clean));

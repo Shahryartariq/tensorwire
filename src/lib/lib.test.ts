@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { clusterStories, leadCluster, mostCovered } from "./cluster";
 import { search, searchWords } from "./load";
+import { cleanArticle } from "./reader";
 import { SAMPLE_NOW, sampleItems } from "./sample";
 import { SOURCES, sourceBySlug } from "./sources";
 import { MAX_AGE, PER_SOURCE, isNews, toStories } from "./stories";
@@ -383,5 +384,49 @@ describe("sources", () => {
 
   it("has sample data for every source", () => {
     for (const source of SOURCES) expect(sampleItems(source.slug).length, source.slug).toBeGreaterThan(0);
+  });
+});
+
+// Feeds are other people's files. One with an odd or hostile post must not stall the server for everyone.
+describe("long and broken feed text", () => {
+  const LONG = 200_000;
+  const repeat = (part: string) => part.repeat(Math.ceil(LONG / part.length));
+  const quick = (work: () => unknown) => {
+    const start = performance.now();
+    work();
+    return performance.now() - start;
+  };
+
+  it.each([
+    ["unclosed brackets", "<"],
+    ["unclosed tags", "<a "],
+    ["unclosed scripts", "<script>"],
+    ["escaped unclosed tags", "&lt;b "],
+  ])("reads a summary of %s in time that grows with its length", (_, part) => {
+    expect(quick(() => plainText(repeat(part)))).toBeLessThan(1000);
+  });
+
+  it.each([
+    ["spaces", `<p>${" ".repeat(LONG)}x</p>`],
+    ["unclosed brackets", repeat("<")],
+    ["boilerplate that never ends", `<p>${repeat("the post appeared first on")}\n</p>`],
+    ["deeply nested quotes", `${"<blockquote>".repeat(5000)}x`],
+  ])("cleans a post of %s in time that grows with its length", (_, html) => {
+    expect(quick(() => cleanArticle(html, "https://example.com/a"))).toBeLessThan(1500);
+  });
+
+  it("still removes tags, scripts and styles, whatever is around them", () => {
+    expect(plainText("a<script>var x = '<p>'</script>b")).toBe("a b");
+    expect(plainText("a<STYLE type=x>p{}</STYLE >b<style>q{}</style>c")).toBe("a b c");
+    expect(plainText("a<script>never closed")).toBe("a never closed");
+    expect(plainText("one<br/>two</p>three")).toBe("one two three");
+    expect(plainText("5 < 6 and more")).toBe("5 < 6 and more");
+    expect(plainText("&lt;p&gt;Escaped &amp;amp; twice&lt;/p&gt;")).toBe("Escaped & twice");
+  });
+
+  it("shortens a headline that is really a whole article", () => {
+    const [story] = toStories(testSource, [item({ title: "word ".repeat(5000) })], NOW);
+    expect(story.title.length).toBeLessThanOrEqual(300);
+    expect(story.title.endsWith("…")).toBe(true);
   });
 });

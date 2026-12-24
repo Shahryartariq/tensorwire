@@ -8,6 +8,8 @@ const DAY = 24 * HOUR;
 
 /** Stories older than this drop off the site. */
 export const MAX_AGE = 21 * DAY;
+/** Longer than any headline: past this, the feed has put the post itself in the title. */
+const TITLE_MAX = 300;
 /** At most this many stories per source, newest first. */
 export const PER_SOURCE = 30;
 
@@ -51,7 +53,7 @@ export function toStories(source: Source, items: RawItem[], now: number): Story[
   const seen = new Set<string>();
 
   for (const item of items) {
-    const title = plainText(item.title);
+    const title = excerpt(plainText(item.title), TITLE_MAX);
     const url = safeUrl(item.link, source.homepage);
     if (!title || !url || item.date === null) continue;
 

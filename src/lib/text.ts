@@ -1,6 +1,38 @@
 import { decodeHTML } from "entities";
 
-const TAG = /<[^>]*>/g;
+/** Replaces every tag with a space. Written out because /<[^>]*>/ takes minutes on a long run of "<". */
+function dropTags(text: string): string {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("<", from);
+    const close = open < 0 ? -1 : text.indexOf(">", open);
+    if (close < 0) return out + text.slice(from);
+    out += `${text.slice(from, open)} `;
+    from = close + 1;
+  }
+}
+
+/** Replaces scripts and styles, with what's inside them, with a space. One that never closes stays as text. */
+function dropCode(text: string): string {
+  let out = "";
+  let from = 0;
+  const open = /<(script|style)\b/gi;
+  const closing = { script: /<\/script\s{0,9}>/gi, style: /<\/style\s{0,9}>/gi };
+  for (let start = open.exec(text); start; start = open.exec(text)) {
+    const close = closing[start[1].toLowerCase() as keyof typeof closing];
+    close.lastIndex = open.lastIndex;
+    if (!close.test(text)) break;
+    out += `${text.slice(from, start.index)} `;
+    from = open.lastIndex = close.lastIndex;
+  }
+  return out + text.slice(from);
+}
+
+function hasTag(text: string): boolean {
+  const start = text.search(/<\/?[a-z]/i);
+  return start >= 0 && text.indexOf(">", start) >= 0;
+}
 
 /**
  * Feed text as plain text: tags removed, entities decoded, whitespace collapsed.
@@ -9,13 +41,8 @@ const TAG = /<[^>]*>/g;
  */
 export function plainText(input: string): string {
   if (!input) return "";
-  let text = input
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<!\[CDATA\[|\]\]>/g, "")
-    .replace(/<(br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, " ")
-    .replace(TAG, " ");
-  text = decodeHTML(text);
-  if (/<\/?[a-z][^>]*>/i.test(text)) text = decodeHTML(text.replace(TAG, " "));
+  let text = decodeHTML(dropTags(dropCode(input).replace(/<!\[CDATA\[|\]\]>/g, "")));
+  if (hasTag(text)) text = decodeHTML(dropTags(text));
   return text
     .replace(/[\u0000-\u001f\u007f​﻿]/g, " ")
     .replace(/\s+/g, " ")
