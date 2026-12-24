@@ -3,16 +3,23 @@ import { SITE_NAME, TAGLINE, absolute } from "@/lib/site";
 import { sourceName } from "@/lib/sources";
 import { topicBySlug } from "@/lib/topics";
 
-/** Rebuilt at most every hour, the same rhythm as the source feeds. */
-export const revalidate = 3600;
-
 function escape(value: string): string {
   return value.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
 }
 
-/** Tensorwire's own RSS feed: the latest 50 stories, each once, with the other coverage named. */
+/**
+ * Tensorwire's own RSS feed: the latest 50 stories, each once, with the other coverage named. Built
+ * from the cached wire on request; kept as a static page it was served hours old on quiet days.
+ */
 export async function GET() {
   const wire = await getWire();
+  if (wire.clusters.length === 0) {
+    // An empty feed would look like every story was withdrawn, and caches would keep it.
+    return new Response("The news didn't load. Try again in a minute.\n", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "Retry-After": "120" },
+    });
+  }
   const items = wire.clusters.slice(0, 50).map((cluster) => {
     const { lead } = cluster;
     const others = cluster.sources.slice(1).map(sourceName);
@@ -42,7 +49,7 @@ export async function GET() {
     "<language>en</language>",
     `<lastBuildDate>${new Date(wire.now).toUTCString()}</lastBuildDate>`,
     `<atom:link href="${absolute("/feed.xml")}" rel="self" type="application/rss+xml"/>`,
-    "<ttl>15</ttl>",
+    "<ttl>60</ttl>",
     ...items,
     "</channel>",
     "</rss>",
@@ -51,7 +58,7 @@ export async function GET() {
   return new Response(xml, {
     headers: {
       "Content-Type": "application/rss+xml; charset=utf-8",
-      "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=3600",
+      "Cache-Control": "public, s-maxage=600, stale-while-revalidate=600",
     },
   });
 }

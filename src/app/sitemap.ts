@@ -1,17 +1,18 @@
 import type { MetadataRoute } from "next";
+import { connection } from "next/server";
 
-import { fromSource, getWire, inTopic, official } from "@/lib/load";
+import { getWire, inTopic, official, seenFrom } from "@/lib/load";
 import { absolute } from "@/lib/site";
 import { SOURCES } from "@/lib/sources";
 import { TOPICS } from "@/lib/topics";
 import type { Cluster } from "@/lib/types";
 
-export const revalidate = 3600;
-
 const newest = (clusters: Cluster[]) => (clusters[0] ? new Date(clusters[0].latest) : undefined);
 
 /** Every page worth indexing, with the time of its newest story. Search results are left out. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  // On request, from the cached wire: as a static file it was hours behind on quiet days.
+  await connection();
   const wire = await getWire();
   const all = wire.clusters;
   return [
@@ -25,7 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })),
     ...SOURCES.map((source) => ({
       url: absolute(`/source/${source.slug}`),
-      lastModified: newest(all.filter((c) => fromSource(c, source.slug))),
+      lastModified: newest(seenFrom(all, source.slug)),
       changeFrequency: "daily" as const,
       priority: 0.5,
     })),
