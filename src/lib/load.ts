@@ -126,8 +126,12 @@ function refreshWire(): Promise<StoredWire> {
  * Grouping a thousand stories compares every pair, a few hundred milliseconds of CPU, so it runs once
  * per refresh and not per page view. When the copy is older than an hour, the next view still gets it
  * at once and the feeds are read again in the background.
+ *
+ * Next.js puts the function's source text in the cache key, and pages and route handlers are bundled
+ * apart with other variable names, so each would keep its own copy and read every feed for it. A bound
+ * function has the same text everywhere. The key is then only "v1": change it when StoredWire changes.
  */
-const cachedWire = unstable_cache(refreshWire, ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
+const cachedWire = unstable_cache(refreshWire.bind(null), ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
 
 /** The sample never changes, so it's grouped once per server. */
 let sampleWire: Promise<Wire> | null = null;

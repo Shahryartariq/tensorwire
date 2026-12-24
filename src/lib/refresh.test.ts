@@ -10,9 +10,11 @@ const HOUR = 3_600_000;
 
 // The Data Cache as Next.js runs it: an entry past its time is returned at once and rebuilt behind it,
 // a rebuild that throws leaves the old entry in place, and nothing is shared between two visitors.
-const dataCache = vi.hoisted(() => ({ entry: null as { value: unknown; at: number } | null, rebuild: Promise.resolve() as Promise<unknown> }));
+const dataCache = vi.hoisted(() => ({ entry: null as { value: unknown; at: number } | null, rebuild: Promise.resolve() as Promise<unknown>, key: "" }));
 vi.mock("next/cache", () => ({
-  unstable_cache: (build: () => Promise<unknown>, _key: string[], { revalidate }: { revalidate: number }) => async () => {
+  unstable_cache: (build: () => Promise<unknown>, key: string[], { revalidate }: { revalidate: number }) => async () => {
+    // Next.js puts the function's source text in the key.
+    dataCache.key = `${build.toString()}-${key.join(",")}`;
     const store = async () => {
       const value = JSON.parse(JSON.stringify(await build()));
       dataCache.entry = { value, at: Date.now() };
@@ -132,6 +134,14 @@ describe("many visitors at once", () => {
     await Promise.all(Array.from({ length: 20 }, () => getWire()));
     await dataCache.rebuild;
     expect(fetch).toHaveBeenCalledTimes(SOURCES.length);
+  });
+
+  it("share one copy between the pages, the RSS feed and the sitemap", async () => {
+    internet();
+    await (await newServer()).getWire();
+    // Pages and route handlers are bundled apart, so the same function has other variable names in each
+    // and would give each its own copy, with its own download of every feed.
+    expect(dataCache.key).toBe("function () { [native code] }-wire,v1");
   });
 
   it("don't hammer the feeds during an outage, and get news again soon after it", async () => {
