@@ -129,12 +129,17 @@ function refreshWire(): Promise<StoredWire> {
  */
 const cachedWire = unstable_cache(refreshWire, ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
 
+/** The sample never changes, so it's grouped once per server. */
+let sampleWire: Promise<Wire> | null = null;
+
+async function buildSampleWire(): Promise<Wire> {
+  const { now, feeds } = await readAllFeeds();
+  return unpackWire(packWire(feeds), now, true);
+}
+
 /** All stories, grouped, once per request. */
 export const getWire = cache(async (): Promise<Wire> => {
-  if (usingSampleData()) {
-    const { now, feeds } = await readAllFeeds();
-    return unpackWire(packWire(feeds), now, true);
-  }
+  if (usingSampleData()) return (sampleWire ??= buildSampleWire());
   try {
     previous = await cachedWire();
     return unpackWire(previous, Date.now(), false);
@@ -153,12 +158,26 @@ export function fromSource(cluster: Cluster, slug: string): boolean {
   return cluster.sources.includes(slug);
 }
 
+/**
+ * A source's own page: its headline and the time it published on each story it reported, newest
+ * first, with the rest of the coverage under it.
+ */
+export function seenFrom(clusters: Cluster[], slug: string): Cluster[] {
+  return clusters
+    .filter((cluster) => fromSource(cluster, slug))
+    .map((cluster) => {
+      const own = cluster.stories.find((story) => story.source === slug)!;
+      const stories = [own, ...cluster.stories.filter((story) => story !== own)];
+      return { ...cluster, lead: own, stories, latest: own.publishedAt };
+    })
+    .sort((a, b) => b.latest - a.latest);
+}
+
 /** Lab and company posts only. */
 export function official(cluster: Cluster): boolean {
   return cluster.stories.some((story) => SOURCE_MAP.get(story.source)?.kind === "lab");
 }
 
-/** Simple full-text search over headlines and summaries. Every word must appear. */
 /** The words of a search: up to 8, two characters or more, letters, digits and . + # - only. */
 export function searchWords(query: string): string[] {
   return query

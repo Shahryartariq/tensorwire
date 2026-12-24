@@ -3,11 +3,10 @@ import { notFound } from "next/navigation";
 
 import { FeedWarning } from "@/components/FeedNote";
 import { Section } from "@/components/Section";
-import { fromSource, getWire } from "@/lib/load";
+import { getWire, seenFrom } from "@/lib/load";
 import { pageMeta } from "@/lib/site";
 import { sourceBySlug } from "@/lib/sources";
 import { pagedMeta, readPage } from "@/lib/paging";
-import type { Cluster } from "@/lib/types";
 
 export async function generateMetadata({ params, searchParams }: PageProps<"/source/[slug]">): Promise<Metadata> {
   const source = sourceBySlug((await params).slug);
@@ -20,13 +19,6 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/sou
   return pagedMeta({ title, description, ...pageMeta(path, title, description) }, path, readPage((await searchParams).page) ?? 1);
 }
 
-/** On a source's page each row shows that source's own headline, with the rest of the coverage under it. */
-function asSeenFrom(cluster: Cluster, slug: string): Cluster {
-  const own = cluster.stories.find((story) => story.source === slug);
-  if (!own || own === cluster.lead) return cluster;
-  return { ...cluster, lead: own, stories: [own, ...cluster.stories.filter((story) => story !== own)] };
-}
-
 export default async function SourcePage({ params, searchParams }: PageProps<"/source/[slug]">) {
   const source = sourceBySlug((await params).slug);
   const page = readPage((await searchParams).page);
@@ -36,7 +28,7 @@ export default async function SourcePage({ params, searchParams }: PageProps<"/s
   return (
     <Section
       wire={wire}
-      clusters={wire.clusters.filter((c) => fromSource(c, source.slug)).map((c) => asSeenFrom(c, source.slug))}
+      clusters={seenFrom(wire.clusters, source.slug)}
       path={`/source/${source.slug}`}
       name={source.name}
       title={`Latest AI news from ${source.name}`}

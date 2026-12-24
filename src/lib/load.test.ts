@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import robots from "@/app/robots";
 
-import { clusterStories } from "./cluster";
-import { STORED_LIMIT, getWire, packWire, unpackWire } from "./load";
+import { clusterStories, toCluster } from "./cluster";
+import { STORED_LIMIT, getWire, packWire, seenFrom, unpackWire } from "./load";
 import { SAMPLE_NOW, sampleItems } from "./sample";
 import { SOURCES } from "./sources";
 import { PER_SOURCE, toStories } from "./stories";
-import type { FeedResult, RawItem, Source } from "./types";
+import type { FeedResult, RawItem, Source, Story } from "./types";
 
 const SOURCE_MAP = new Map(SOURCES.map((s) => [s.slug, s]));
 
@@ -100,6 +100,29 @@ describe("the cached wire", () => {
     expect(fetch).not.toHaveBeenCalled();
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("a source's own page", () => {
+  const story = (source: string, publishedAt: number, title: string): Story => ({ id: title, source, title, url: `https://${source}.example.com/${publishedAt}`, publishedAt, topics: [] });
+  const wired = story("wired", 1000, "Wired's headline");
+  const verge = story("the-verge", 9000, "The Verge's headline");
+  const later = story("wired", 5000, "A later story");
+
+  it("shows the source's headline with the time the source published it, newest first", () => {
+    // The Verge followed eight seconds later, so on the front page the group counts as the newest.
+    const clusters = [toCluster([wired, verge]), toCluster([later])];
+    expect(clusters[0].latest).toBe(9000);
+    const seen = seenFrom(clusters, "wired");
+    expect(seen.map((c) => [c.lead.title, c.latest])).toEqual([["A later story", 5000], ["Wired's headline", 1000]]);
+    expect(seen[1].stories).toEqual([wired, verge]);
+  });
+
+  it("puts the source's report first when another one leads the story", () => {
+    const [cluster] = seenFrom([toCluster([verge, wired])], "wired");
+    expect(cluster.lead).toBe(wired);
+    expect(cluster.stories).toEqual([wired, verge]);
+    expect(seenFrom([toCluster([verge])], "wired")).toEqual([]);
   });
 });
 
