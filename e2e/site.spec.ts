@@ -26,7 +26,7 @@ async function expectAccessible(page: Page) {
 }
 
 async function noHorizontalScroll(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
@@ -669,4 +669,19 @@ test("works without JavaScript", async ({ browser }) => {
   await expect(page).toHaveURL(/\/search\?q=gemini/);
   expect(await page.locator(".story").count()).toBeGreaterThan(0);
   await context.close();
+});
+
+test("a very long word in a headline, a summary or a search never widens the page", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const word = "https://example.com/" + "unbroken".repeat(12);
+  await page.goto("/");
+  // Once React has taken over the page, so the change isn't mistaken for a wrong first render.
+  await expect(page.locator(".theme-switch")).toHaveAttribute("data-ready", "true");
+  await page.evaluate((text) => {
+    for (const selector of [".lead-title a", ".lead-summary", ".lead-coverage-title", ".story-title a", ".story-summary", ".ranked a"])
+      document.querySelectorAll(selector).forEach((element) => (element.textContent = text));
+  }, word);
+  await noHorizontalScroll(page);
+  await page.goto(`/search?q=${"unbroken".repeat(10)}`);
+  await noHorizontalScroll(page);
 });

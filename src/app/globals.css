@@ -129,6 +129,8 @@ body {
   line-height: 1.55;
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
+  /* Headlines come from other sites; a web address in one must not widen the page. */
+  overflow-wrap: break-word;
 }
 
 h1,
@@ -510,8 +512,11 @@ main:focus {
 
 .lead-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   justify-items: start;
+  /* These boxes shrink to their text, so a long word has to count as breakable for their width too. */
+  overflow-wrap: anywhere;
 }
 
 .lead-why {
@@ -589,11 +594,13 @@ main:focus {
 
 .lead-coverage-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
 }
 
 .lead-coverage a {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.15rem;
   padding: 0.55rem 0 0.55rem 1rem;
   border-left: 3px solid var(--mark);
@@ -723,6 +730,11 @@ main:focus {
   gap: 0 1rem;
   padding-block: 1.5rem;
   border-bottom: 1px solid var(--rule);
+  /* Rows below the screen are laid out when they come near it: half the layout work on a phone. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 11rem;
+  /* Room for focus rings, which would be cut off at the row's edge. */
+  overflow-clip-margin: 0.5rem;
 }
 
 .story-age {
@@ -1205,6 +1217,10 @@ main:focus {
 
 /* On paper, the publisher's site is enough; the buttons are for the screen. */
 @media print {
+  .story {
+    content-visibility: visible;
+  }
+
   .story-actions {
     display: none;
   }
