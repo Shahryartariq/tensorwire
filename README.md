@@ -72,11 +72,13 @@ Tensorwire shows each story's headline, a short excerpt when the feed provides o
 
 Two stories from different sources, published within three days of each other, are the same news when:
 
-1. their headlines share a word that few other headlines use (about 1% of them, like *Hydrogen*, unlike *Google* or *Gemini*), plus at least one more word; or
-2. their headlines share three words, one of them fairly uncommon (*decision*, *API*), making up nearly a third of the headlines; or
+1. their headlines share a name that few other headlines use (about 1% of them, like *Hydrogen*, unlike *Google* or *Gemini*), plus at least one more word, together a fifth of the headlines, or they share two such names; or
+2. their headlines share a rare word that isn't a name (*healthcare*) plus one more, together a third of the headlines, or three words, one of them fairly uncommon (*decision*, *API*), making up nearly a third; or
 3. they share at least two words that **no other story on the wire uses**. Each word scores 2 if it is in both headlines, 1 if it is in one, and 0.5 if it is only in the summaries, and the total must reach 2.
 
-The third rule catches "Scaling Git at OpenAI" and "OpenAI Introduces Pando: A Git Backend…", which share the rare words *Pando*, *Git* and *backend*. It ignores "Claude's new rules against game cloning" and "How 'reverse game theory' could keep AI agents in check", whose shared words (*game*, *rules*) appear elsewhere too. Round-up newsletters never join a group, because they mention everything. The unit tests pin these cases on a saved snapshot of the real feeds.
+The third rule catches "Scaling Git at OpenAI" and "OpenAI Introduces Pando: A Git Backend…", which share the rare words *Pando*, *Git* and *backend*. It ignores "Claude's new rules against game cloning" and "How 'reverse game theory' could keep AI agents in check", whose shared words (*game*, *rules*) appear elsewhere too. Round-up newsletters never join a group, because they mention everything.
+
+A name is a word the wire almost always writes with a capital. Headlines in title case capitalise everything, but the summaries are written as sentences, so *asking*, *video* or *production* show up in lower case there and *Lyria* doesn't. A publisher's own name doesn't count in its own posts. The unit tests pin these cases on two saved copies of the real wire.
 
 Groups only join when most of their stories match each other, so a chain of loose matches (A like B, B like C) never pulls unrelated news together. Three different Google launches in one week stay three stories.
 

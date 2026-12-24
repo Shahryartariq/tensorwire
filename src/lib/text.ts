@@ -72,20 +72,34 @@ const STOPWORDS = new Set(
     "it its this that these those their them they we our you your he she his her i me my not no yes so than " +
     "then too very just also only new more most all any each every some such how what when where which who why " +
     "says said say now get gets got make makes made use uses using used way ways like via up out off one two " +
-    "first last year years day days week weeks month time here there s t vs ai artificial intelligence"
+    "first last year years day days week weeks month time here there s t vs ai artificial intelligence " +
+    // Dates are always capitalised, so they would pass for names.
+    "january february march april june july august september october november december " +
+    "monday tuesday wednesday thursday friday saturday sunday"
   ).split(" "),
 );
 
+/** One word of a headline or summary, ready for matching, and whether it was written with a capital. */
+export interface Word {
+  word: string;
+  capital: boolean;
+}
+
 /** Lower-case words without punctuation, stop words or plural endings, for matching headlines. */
-export function tokens(text: string): string[] {
-  return (
+export function words(text: string): Word[] {
+  const found =
     text
-      .toLowerCase()
       .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/['’]s\b/g, "")
-      .match(/[a-z0-9]+(?:[.-][a-z0-9]+)*/g) ?? []
-  )
-    .map((word) => (word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word))
-    .filter((word) => word.length > 2 && !STOPWORDS.has(word));
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/['’]s\b/gi, "")
+      .match(/[a-z0-9]+(?:[.-][a-z0-9]+)*/gi) ?? [];
+  return found.flatMap((raw) => {
+    const lower = raw.toLowerCase();
+    const word = lower.length > 4 && lower.endsWith("s") && !lower.endsWith("ss") ? lower.slice(0, -1) : lower;
+    return word.length > 2 && !STOPWORDS.has(word) ? [{ word, capital: raw !== lower }] : [];
+  });
+}
+
+export function tokens(text: string): string[] {
+  return words(text).map(({ word }) => word);
 }
