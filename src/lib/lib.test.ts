@@ -186,6 +186,26 @@ describe("search", () => {
     expect(titles("swe-bench")).toEqual(["GPT-5.1 benchmarks"]);
   });
 
+  it("finds names and words with an apostrophe, typed with or without it", () => {
+    const list = [cluster("O’Reilly doesn't sell its AI books"), cluster("Meta's new model"), cluster("Nothing else")];
+    const titles = (query: string) => search(list, query).map((c) => c.lead.title);
+    for (const query of ["O'Reilly", "o’reilly", "oreilly", "reilly", "doesn't", "doesnt"]) expect(titles(query), query).toEqual(["O’Reilly doesn't sell its AI books"]);
+    for (const query of ["Meta's", "metas", "meta"]) expect(titles(query), query).toEqual(["Meta's new model"]);
+  });
+
+  it("doesn't mind accents, hyphens or the punctuation around a pasted headline", () => {
+    const list = [cluster("Hannes Mühleisen joins Mistral"), cluster("GPT-5.2 is an open-weight model"), cluster("GPT 5.2 arrives in .NET")];
+    const count = (query: string) => search(list, query).length;
+    expect(count("Muhleisen")).toBe(1);
+    expect(count("mühleisen")).toBe(1);
+    expect(count("gpt-5.2")).toBe(2);
+    expect(count("“GPT 5.2”")).toBe(2);
+    expect(count("open weight model.")).toBe(1);
+    expect(count("open-weight, model")).toBe(1);
+    expect(count(".net")).toBe(1);
+    expect(count("-- ..")).toBe(0);
+  });
+
   it("needs every word and ignores one-letter words", () => {
     expect(titles("ai eu")).toEqual(["New AI rules in the EU"]);
     expect(searchWords("a")).toEqual([]);

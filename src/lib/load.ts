@@ -182,18 +182,21 @@ export function official(cluster: Cluster): boolean {
   return cluster.stories.some((story) => SOURCE_MAP.get(story.source)?.kind === "lab");
 }
 
+/** Lower case, without accents, and with every kind of hyphen as "-", so a search matches however it's typed. */
+const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").replace(/\p{Pd}/gu, "-").toLowerCase();
+const APOSTROPHES = /['’‘ʼ]/g;
+
 /** The words of a search: up to 8, two characters or more, letters, digits and . + # - only. */
 export function searchWords(query: string): string[] {
-  return query
-    .toLowerCase()
+  return fold(query)
     .split(/\s+/)
-    .map((w) => w.replace(/[^\p{L}\p{N}.+#-]/gu, ""))
+    .map((w) => w.replace(/[^\p{L}\p{N}.+#-]/gu, "").replace(/^-+|[.-]+$/g, ""))
     .filter((w) => w.length > 1)
     .slice(0, 8);
 }
 
-// Only "." and "+" are special in a regular expression; "#" and "-" must not be escaped in "u" mode.
-const escape = (word: string) => word.replace(/[.+]/g, "\\$&");
+// "." and "+" are special in a regular expression. "gpt-5" also finds "GPT 5".
+const pattern = (word: string) => word.replace(/[.+]/g, "\\$&").replace(/-/g, "[\\s-]");
 
 /**
  * Stories whose headline or summary has every word, each at the start of a word: "agent" finds
@@ -202,11 +205,13 @@ const escape = (word: string) => word.replace(/[.+]/g, "\\$&");
 export function search(clusters: Cluster[], query: string): Cluster[] {
   const words = searchWords(query);
   if (words.length === 0) return [];
-  const patterns = words.map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(word)}`, "u"));
+  const patterns = words.map((word) => new RegExp(`(?<![\\p{L}\\p{N}])${pattern(word)}`, "u"));
   return clusters.filter((cluster) =>
     cluster.stories.some((story) => {
-      const haystack = `${story.title} ${story.summary ?? ""}`.toLowerCase();
-      return patterns.every((pattern) => pattern.test(haystack));
+      const text = fold(`${story.title} ${story.summary ?? ""}`);
+      // Both ways of writing "O'Reilly": as two words, and as the search has it, without the apostrophe.
+      const haystack = `${text} ${text.replace(APOSTROPHES, "")}`;
+      return patterns.every((word) => word.test(haystack));
     }),
   );
 }
