@@ -679,6 +679,13 @@ test("works without JavaScript", async ({ browser }) => {
   await context.close();
 });
 
+test("leaves compression to the host, because Next.js's own can stop halfway through a page", async ({ request }) => {
+  for (const path of ["/", "/?page=2", "/feed.xml"]) {
+    const response = await request.get(path, { headers: { "Accept-Encoding": "gzip" } });
+    expect(response.headers()["content-encoding"], path).toBeUndefined();
+  }
+});
+
 test("a very long word in a headline, a summary or a search never widens the page", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const word = "https://example.com/" + "unbroken".repeat(12);
