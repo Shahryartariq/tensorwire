@@ -100,7 +100,7 @@ Groups only join when most of their stories match each other, so a chain of loos
 
 ## Run it locally
 
-You need Node.js 20.9 or newer.
+You need Node.js 22.12 or newer (sanitize-html and Vitest need it).
 
 ```bash
 npm install
