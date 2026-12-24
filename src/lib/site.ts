@@ -16,7 +16,11 @@ export const PRODUCTION_URL = "https://tensorwire.vercel.app";
  */
 export function siteUrl(): URL {
   const explicit = process.env.SITE_URL?.trim();
-  if (explicit) return new URL(explicit);
+  if (explicit) {
+    if (URL.canParse(explicit) && /^https?:$/.test(new URL(explicit).protocol)) return new URL(explicit);
+    // Every page needs this address, so a mistake in it must not take the site down.
+    console.error("[site] SITE_URL is not a full address like https://example.com, so it is ignored");
+  }
   if (process.env.VERCEL) return new URL(PRODUCTION_URL);
   return new URL("http://localhost:3000");
 }
