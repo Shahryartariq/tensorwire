@@ -6,6 +6,7 @@ import { cache } from "react";
 import { clusterStories, toCluster } from "./cluster";
 import { REFRESH_SECONDS, readAllFeeds, usingSampleData } from "./feeds";
 import { SOURCES } from "./sources";
+import { MAX_AGE } from "./stories";
 import { urlKey } from "./text";
 import type { Cluster, FeedResult, FeedStatus, Story, TopicSlug, Wire } from "./types";
 
@@ -41,11 +42,8 @@ function uniqueStories(feeds: FeedResult[]): Story[] {
 
 /** Groups the stories and packs the result for the cache. */
 export function packWire(feeds: FeedResult[], limit = STORED_LIMIT): StoredWire {
-  const status = feeds.map(({ slug, ok, fetchedAt, error, stories }) => ({
-    slug,
-    ok,
-    fetchedAt,
-    ...(error ? { error } : {}),
+  const status: FeedStatus[] = feeds.map(({ stories, ...feed }) => ({
+    ...feed,
     stories: stories.length,
     readable: stories.filter((story) => story.read).length,
   }));
@@ -68,14 +66,60 @@ export function unpackWire(stored: StoredWire, now: number, sample: boolean): Wi
 }
 
 /**
+ * A feed that didn't load keeps the stories it had in the previous copy, marked as stale, so a
+ * source that times out once doesn't vanish for an hour. Stories past three weeks still go.
+ */
+export function withLastGood(feeds: FeedResult[], previous: StoredWire | null, now: number): FeedResult[] {
+  if (!previous) return feeds;
+  return feeds.map((attempt) => {
+    if (attempt.ok) return attempt;
+    const state = previous.feeds.find((f) => f.slug === attempt.slug);
+    const stories = previous.stories.filter((s) => s.source === attempt.slug && now - s.publishedAt <= MAX_AGE);
+    if (!state || stories.length === 0) return attempt;
+    return { ...attempt, stories, stale: true, fetchedAt: state.fetchedAt, checkedAt: attempt.fetchedAt };
+  });
+}
+
+/** The copy this server last served. A refresh runs right after a view of the old copy, so it's there by then. */
+let previous: StoredWire | null = null;
+
+/**
  * Reads every feed and groups the stories. Throws when most feeds failed (a network problem on our
  * side rather than the sources'): the cache then keeps serving the last good wire.
  */
 async function buildWire(): Promise<StoredWire> {
-  const { feeds } = await readAllFeeds();
+  const { now, feeds } = await readAllFeeds();
   const loaded = feeds.filter((f) => f.ok).length;
   if (loaded < feeds.length / 2) throw new Error(`only ${loaded} of ${feeds.length} feeds loaded`);
-  return packWire(feeds);
+  return packWire(withLastGood(feeds, previous, now));
+}
+
+/** After a refresh that failed, how long before the next view may start another. */
+const PAUSE_MS = 60_000;
+
+let refreshing: Promise<StoredWire> | null = null;
+let failure: { error: unknown; at: number } | null = null;
+
+/**
+ * One refresh at a time. The Data Cache starts one for every view of an old copy, and again on every
+ * view while refreshes fail; without this, a busy minute would mean thousands of feed downloads.
+ */
+function refreshWire(): Promise<StoredWire> {
+  if (refreshing) return refreshing;
+  if (failure && Date.now() - failure.at < PAUSE_MS) return Promise.reject(failure.error);
+  refreshing = buildWire()
+    .then((stored) => {
+      failure = null;
+      return stored;
+    })
+    .catch((error: unknown) => {
+      failure = { error, at: Date.now() };
+      throw error;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
 }
 
 /**
@@ -83,7 +127,7 @@ async function buildWire(): Promise<StoredWire> {
  * per refresh and not per page view. When the copy is older than an hour, the next view still gets it
  * at once and the feeds are read again in the background.
  */
-const cachedWire = unstable_cache(buildWire, ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
+const cachedWire = unstable_cache(refreshWire, ["wire", "v1"], { revalidate: REFRESH_SECONDS, tags: ["feeds"] });
 
 /** All stories, grouped, once per request. */
 export const getWire = cache(async (): Promise<Wire> => {
@@ -92,7 +136,8 @@ export const getWire = cache(async (): Promise<Wire> => {
     return unpackWire(packWire(feeds), now, true);
   }
   try {
-    return unpackWire(await cachedWire(), Date.now(), false);
+    previous = await cachedWire();
+    return unpackWire(previous, Date.now(), false);
   } catch (error) {
     // No copy yet and the feeds didn't load: the pages say so, and the next view tries again.
     console.error(`[wire] ${error instanceof Error ? error.message : "could not be built"}`);

@@ -81,6 +81,10 @@ export interface FeedResult {
   fetchedAt: number;
   stories: Story[];
   error?: string;
+  /** True when the last attempt failed and these stories are from an earlier one. */
+  stale?: boolean;
+  /** When the failed attempt was made, for stale copies; `fetchedAt` is then when the feed last loaded. */
+  checkedAt?: number;
 }
 
 /** How one feed did on the last refresh. */
@@ -89,6 +93,10 @@ export interface FeedStatus {
   ok: boolean;
   fetchedAt: number;
   error?: string;
+  /** True when the last attempt failed and these stories are from an earlier one. */
+  stale?: boolean;
+  /** When the failed attempt was made, for stale copies; `fetchedAt` is then when the feed last loaded. */
+  checkedAt?: number;
   /** Stories it had, and how many of them can be read here. */
   stories: number;
   readable: number;
