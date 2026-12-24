@@ -130,6 +130,29 @@ describe("stories", () => {
     expect(toStories(simon, [item({ categories: ["llms"] })], NOW)).toHaveLength(1);
   });
 
+  // GitHub closed its AI-only feed and sends readers of it to the feed of the whole blog.
+  it("keeps only the AI posts of GitHub's blog", () => {
+    const github = sourceBySlug("github-ai")!;
+    const git = item({ title: "Highlights from Git 2.98", categories: ["Open Source", "Git"] });
+    const security = item({ title: "Adding custom CodeQL queries", link: "https://example.com/b", categories: ["Security"] });
+    const ai = item({ title: "How Copilot picks a model", link: "https://example.com/c", categories: ["AI & ML", "GitHub Copilot"] });
+    expect(toStories(github, [git, security, ai], NOW).map((s) => s.title)).toEqual(["How Copilot picks a model"]);
+  });
+
+  it("leaves out The Register's paid posts and the ones that aren't about AI", () => {
+    const register = sourceBySlug("the-register")!;
+    const post = (n: number, title: string, summary: string, category: string) =>
+      item({ title, link: `https://www.theregister.com/a/${n}`, summary, categories: [category] });
+    const posts = [
+      post(1, "The missing middle of AI infrastructure", "PARTNER CONTENT: Enterprises have reasons to bring inference home", "ai and ml"),
+      post(2, "From data to intelligence", "SPONSORED FEATURE: Most organizations aren't short of AI ambition", "ai and ml"),
+      post(3, "Apple wraps up another iPhone zero-day", "Citizen Lab credited with uncovering suspected spyware", "security"),
+      post(4, "Pour one out for TensorFlow as Google stops working on it", "PyTorch is victorious", "ai and ml"),
+      post(5, "Server industry revenue nearly doubles", "Buyers spent $227.6B in Q3, mostly on AI systems", "systems"),
+    ];
+    expect(toStories(register, posts, NOW).map((s) => s.url.slice(-1))).toEqual(["4", "5"]);
+  });
+
   it("keeps a discussion link when the feed has one", () => {
     const [story] = toStories(testSource, [item({ comments: "https://news.ycombinator.com/item?id=1" })], NOW);
     expect(story.discussion).toBe("https://news.ycombinator.com/item?id=1");
