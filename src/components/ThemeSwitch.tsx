@@ -6,12 +6,15 @@ import { THEME_COLOR, THEME_KEY, isSaved, type Theme } from "@/lib/theme";
 
 const listeners = new Set<() => void>();
 
+/** The choice made since this page loaded, for browsers that block storage. */
+let unsaved: Theme = "system";
+
 function readTheme(): Theme {
   try {
     const saved = window.localStorage.getItem(THEME_KEY);
     return isSaved(saved) ? saved : "system";
   } catch {
-    return "system";
+    return unsaved;
   }
 }
 
@@ -27,6 +30,7 @@ function applyTheme(theme: Theme) {
 }
 
 function saveTheme(theme: Theme) {
+  unsaved = theme;
   try {
     if (theme === "system") window.localStorage.removeItem(THEME_KEY);
     else window.localStorage.setItem(THEME_KEY, theme);

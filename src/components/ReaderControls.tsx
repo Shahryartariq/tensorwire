@@ -14,11 +14,14 @@ import { ThemeSwitch } from "./ThemeSwitch";
 
 const listeners = new Set<() => void>();
 
+/** Choices made since this page loaded, for browsers that block storage. */
+const unsaved = new Map<string, string>();
+
 function read(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
   } catch {
-    return null;
+    return unsaved.get(key) ?? null;
   }
 }
 
@@ -43,6 +46,7 @@ function apply() {
 }
 
 function save(key: string, value: string, isDefault: boolean) {
+  unsaved.set(key, value);
   try {
     if (isDefault) window.localStorage.removeItem(key);
     else window.localStorage.setItem(key, value);
