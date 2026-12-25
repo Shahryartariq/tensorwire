@@ -4,6 +4,7 @@ import { measurementId } from "@/lib/analytics";
 import { SOURCE_URL } from "@/lib/site";
 import { TOPICS } from "@/lib/topics";
 
+import { CurrentInView } from "./CurrentInView";
 import { Mark } from "./Mark";
 import { ThemeSwitch } from "./ThemeSwitch";
 
@@ -32,7 +33,7 @@ export function Frame({
       </a>
       <header className="masthead">
         <div className="masthead-row">
-          <Link href="/" className="brand" aria-label="Tensorwire home">
+          <Link href="/" className="brand" aria-label="Tensorwire home" translate="no">
             <Mark />
             <span>Tensorwire</span>
           </Link>
@@ -54,6 +55,7 @@ export function Frame({
                 </Link>
               </li>
             ))}
+            <CurrentInView current={active} />
           </ul>
         </nav>
       </header>

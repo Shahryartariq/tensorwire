@@ -8,11 +8,15 @@ describe("GET /feed.xml", () => {
     vi.stubEnv("NEWS_SAMPLE_DATA", "1");
     const response = await GET();
     expect(response.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
-    expect(response.headers.get("cache-control")).toContain("s-maxage=3600");
+    // Shared caches keep it for less than the hour between refreshes, so a reader app isn't hours behind.
+    const seconds = Number(/s-maxage=(\d+)/.exec(response.headers.get("cache-control")!)![1]);
+    expect(seconds).toBeLessThanOrEqual(900);
     const xml = await response.text();
     const doc = new XMLParser({ ignoreAttributes: false }).parse(xml);
     const items = doc.rss.channel.item;
     expect(doc.rss.channel.title).toBe("Tensorwire");
+    // Minutes between checks: there's nothing new to find more often than the hourly refresh.
+    expect(doc.rss.channel.ttl).toBe(60);
     expect(items.length).toBe(50);
     expect(items.every((i: { link: string }) => /^https:\/\//.test(i.link))).toBe(true);
     const flashprove = items.find((i: { title: string }) => i.title.includes("FlashProve"));

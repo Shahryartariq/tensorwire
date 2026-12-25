@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { measurementId } from "./analytics";
 import { buildCsp } from "./csp";
@@ -22,6 +22,16 @@ describe("site", () => {
     process.env.VERCEL = "";
     expect(siteUrl().toString()).toBe("http://localhost:3000/");
     process.env = saved;
+  });
+
+  it.each(["ai.example.com", "not a url", "ftp://ai.example.com", "javascript:alert(1)"])("ignores a SITE_URL that isn't a web address: %s", (value) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("SITE_URL", value);
+    vi.stubEnv("VERCEL", "1");
+    // Every page asks for this address, so throwing here would take the whole site down.
+    expect(siteUrl().toString()).toBe("https://tensorwire.vercel.app/");
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it("escapes </script> inside structured data", () => {

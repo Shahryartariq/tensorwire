@@ -1,6 +1,38 @@
 import { decodeHTML } from "entities";
 
-const TAG = /<[^>]*>/g;
+/** Replaces every tag with a space. Written out because /<[^>]*>/ takes minutes on a long run of "<". */
+function dropTags(text: string): string {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("<", from);
+    const close = open < 0 ? -1 : text.indexOf(">", open);
+    if (close < 0) return out + text.slice(from);
+    out += `${text.slice(from, open)} `;
+    from = close + 1;
+  }
+}
+
+/** Replaces scripts and styles, with what's inside them, with a space. One that never closes stays as text. */
+function dropCode(text: string): string {
+  let out = "";
+  let from = 0;
+  const open = /<(script|style)\b/gi;
+  const closing = { script: /<\/script\s{0,9}>/gi, style: /<\/style\s{0,9}>/gi };
+  for (let start = open.exec(text); start; start = open.exec(text)) {
+    const close = closing[start[1].toLowerCase() as keyof typeof closing];
+    close.lastIndex = open.lastIndex;
+    if (!close.test(text)) break;
+    out += `${text.slice(from, start.index)} `;
+    from = open.lastIndex = close.lastIndex;
+  }
+  return out + text.slice(from);
+}
+
+function hasTag(text: string): boolean {
+  const start = text.search(/<\/?[a-z]/i);
+  return start >= 0 && text.indexOf(">", start) >= 0;
+}
 
 /**
  * Feed text as plain text: tags removed, entities decoded, whitespace collapsed.
@@ -9,13 +41,8 @@ const TAG = /<[^>]*>/g;
  */
 export function plainText(input: string): string {
   if (!input) return "";
-  let text = input
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/<!\[CDATA\[|\]\]>/g, "")
-    .replace(/<(br|\/p|\/div|\/li|\/h\d)\b[^>]*>/gi, " ")
-    .replace(TAG, " ");
-  text = decodeHTML(text);
-  if (/<\/?[a-z][^>]*>/i.test(text)) text = decodeHTML(text.replace(TAG, " "));
+  let text = decodeHTML(dropTags(dropCode(input).replace(/<!\[CDATA\[|\]\]>/g, "")));
+  if (hasTag(text)) text = decodeHTML(dropTags(text));
   return text
     .replace(/[\u0000-\u001f\u007f​﻿]/g, " ")
     .replace(/\s+/g, " ")
@@ -72,20 +99,34 @@ const STOPWORDS = new Set(
     "it its this that these those their them they we our you your he she his her i me my not no yes so than " +
     "then too very just also only new more most all any each every some such how what when where which who why " +
     "says said say now get gets got make makes made use uses using used way ways like via up out off one two " +
-    "first last year years day days week weeks month time here there s t vs ai artificial intelligence"
+    "first last year years day days week weeks month time here there s t vs ai artificial intelligence " +
+    // Dates are always capitalised, so they would pass for names.
+    "january february march april june july august september october november december " +
+    "monday tuesday wednesday thursday friday saturday sunday"
   ).split(" "),
 );
 
+/** One word of a headline or summary, ready for matching, and whether it was written with a capital. */
+export interface Word {
+  word: string;
+  capital: boolean;
+}
+
 /** Lower-case words without punctuation, stop words or plural endings, for matching headlines. */
-export function tokens(text: string): string[] {
-  return (
+export function words(text: string): Word[] {
+  const found =
     text
-      .toLowerCase()
       .normalize("NFKD")
-      .replace(/[̀-ͯ]/g, "")
-      .replace(/['’]s\b/g, "")
-      .match(/[a-z0-9]+(?:[.-][a-z0-9]+)*/g) ?? []
-  )
-    .map((word) => (word.length > 4 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word))
-    .filter((word) => word.length > 2 && !STOPWORDS.has(word));
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/['’]s\b/gi, "")
+      .match(/[a-z0-9]+(?:[.-][a-z0-9]+)*/gi) ?? [];
+  return found.flatMap((raw) => {
+    const lower = raw.toLowerCase();
+    const word = lower.length > 4 && lower.endsWith("s") && !lower.endsWith("ss") ? lower.slice(0, -1) : lower;
+    return word.length > 2 && !STOPWORDS.has(word) ? [{ word, capital: raw !== lower }] : [];
+  });
+}
+
+export function tokens(text: string): string[] {
+  return words(text).map(({ word }) => word);
 }

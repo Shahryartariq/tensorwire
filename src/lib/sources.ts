@@ -136,10 +136,12 @@ export const SOURCES: Source[] = [
   {
     slug: "github-ai",
     name: "GitHub",
-    homepage: "https://github.blog/ai-and-ml/",
-    feed: "https://github.blog/ai-and-ml/feed/",
+    homepage: "https://blog.github.com/ai-and-ml/",
+    // The blog no longer has a feed for its AI section; the old address leads to every post.
+    feed: "https://blog.github.com/feed/",
     kind: "lab",
     about: "GitHub's AI and machine learning posts: Copilot, coding agents and developer research.",
+    include: (item) => hasCategory(item, /^ai & ml$/i),
   },
   {
     slug: "cloudflare-ai",
@@ -234,10 +236,12 @@ export const SOURCES: Source[] = [
   {
     slug: "the-register",
     name: "The Register",
-    homepage: "https://www.theregister.com/software/ai_ml/",
-    feed: "https://www.theregister.com/software/ai_ml/headlines.atom",
+    homepage: "https://www.theregister.com/ai_ml/",
+    // Where the old section feed leads now, but that address also asks for the "software" tag and misses most stories.
+    feed: "https://api.theregister.com/api/v1/article?orderBy=published&site_id=2&remapper=rss&query=(tag:%22ai+and+ml%22)",
     kind: "press",
-    about: "The Register's AI and machine learning section: news and analysis with a sceptical eye.",
+    about: "The Register's AI and machine learning stories: news and analysis with a sceptical eye. Paid posts are left out.",
+    include: (item) => !/^(sponsored|partner)\b/i.test(item.text) && (hasCategory(item, /^ai and ml$/i) || mentionsAi(item)),
   },
   {
     slug: "zdnet",

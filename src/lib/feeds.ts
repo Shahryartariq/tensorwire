@@ -22,6 +22,8 @@ const ARTICLE_SECONDS = 24 * 60 * 60;
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 10_000;
+/** A feed that failed is tried once more, with more time: some take longer when they are busy. */
+const RETRY_TIMEOUT_MS = 20_000;
 const USER_AGENT = `Tensorwire/1.0 (+${PRODUCTION_URL}/about)`;
 
 /** The bundled snapshot instead of live feeds. Never in Vercel production. */
@@ -36,14 +38,17 @@ function reason(error: unknown): string {
   return "Could not be read";
 }
 
+/** Failures that often pass by themselves. A refusal or a page that isn't a feed gives the same answer again. */
+const MAY_PASS = /^(Timed out|Could not be read|HTTP 5\d{2})$/;
+
 /** Downloads one feed's XML. Throws on network errors, HTTP errors and oversized feeds. */
-async function fetchFeed(url: string): Promise<string> {
+async function fetchFeed(url: string, timeout = TIMEOUT_MS): Promise<string> {
   const response = await fetch(url, {
     headers: {
       "user-agent": USER_AGENT,
       accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.1",
     },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeout),
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -74,12 +79,12 @@ export async function readCapped(response: Response, max: number): Promise<strin
 }
 
 /** Reads and cleans one feed. Never throws: a failure is reported in the result. */
-export async function readFeed(slug: string): Promise<FeedResult> {
+export async function readFeed(slug: string, timeout?: number): Promise<FeedResult> {
   const source = sourceBySlug(slug);
   const fetchedAt = Date.now();
   if (!source) return { slug, ok: false, fetchedAt, stories: [], error: "Unknown source" };
   try {
-    const xml = await fetchFeed(source.feed);
+    const xml = await fetchFeed(source.feed, timeout);
     return { slug, ok: true, fetchedAt, stories: toStories(source, parseFeed(xml), fetchedAt) };
   } catch (error) {
     console.error(`[feeds] ${slug}: ${reason(error)}`);
@@ -152,6 +157,11 @@ export async function readAllFeeds(): Promise<{ now: number; sample: boolean; fe
     }));
     return { now: SAMPLE_NOW, sample: true, feeds };
   }
-  const feeds = await mapLimit(SOURCES, CONCURRENT_FEEDS, (source) => readFeed(source.slug));
+  const first = await mapLimit(SOURCES, CONCURRENT_FEEDS, (source) => readFeed(source.slug));
+  // When most feeds fail, the problem is on our side and trying them all again won't help.
+  const again = first.filter((feed) => !feed.ok && MAY_PASS.test(feed.error ?? ""));
+  if (again.length === 0 || again.length >= first.length / 2) return { now: Date.now(), sample: false, feeds: first };
+  const second = new Map((await mapLimit(again, CONCURRENT_FEEDS, (feed) => readFeed(feed.slug, RETRY_TIMEOUT_MS))).map((feed) => [feed.slug, feed]));
+  const feeds = first.map((feed) => second.get(feed.slug) ?? feed);
   return { now: Date.now(), sample: false, feeds };
 }

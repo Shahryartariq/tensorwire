@@ -8,7 +8,7 @@ Today's AI news on one page, read from many feeds, with each story listed once a
 
 Next.js 16 (App Router), React 19, TypeScript, RSS/Atom parsing, Vitest, Playwright.
 
-Package manager: npm. Node.js: >=20.9 (see `package.json`).
+Package manager: npm. Node.js: >=22.12 (see `package.json`).
 
 ## Commands
 

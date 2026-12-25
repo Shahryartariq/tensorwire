@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { clusterStories, leadCluster, mostCovered } from "./cluster";
-import { search, searchWords } from "./load";
+import { search, searchWords, sourceNamed } from "./load";
+import { cleanArticle } from "./reader";
 import { SAMPLE_NOW, sampleItems } from "./sample";
 import { SOURCES, sourceBySlug } from "./sources";
 import { MAX_AGE, PER_SOURCE, isNews, toStories } from "./stories";
@@ -130,6 +131,29 @@ describe("stories", () => {
     expect(toStories(simon, [item({ categories: ["llms"] })], NOW)).toHaveLength(1);
   });
 
+  // GitHub closed its AI-only feed and sends readers of it to the feed of the whole blog.
+  it("keeps only the AI posts of GitHub's blog", () => {
+    const github = sourceBySlug("github-ai")!;
+    const git = item({ title: "Highlights from Git 2.98", categories: ["Open Source", "Git"] });
+    const security = item({ title: "Adding custom CodeQL queries", link: "https://example.com/b", categories: ["Security"] });
+    const ai = item({ title: "How Copilot picks a model", link: "https://example.com/c", categories: ["AI & ML", "GitHub Copilot"] });
+    expect(toStories(github, [git, security, ai], NOW).map((s) => s.title)).toEqual(["How Copilot picks a model"]);
+  });
+
+  it("leaves out The Register's paid posts and the ones that aren't about AI", () => {
+    const register = sourceBySlug("the-register")!;
+    const post = (n: number, title: string, summary: string, category: string) =>
+      item({ title, link: `https://www.theregister.com/a/${n}`, summary, categories: [category] });
+    const posts = [
+      post(1, "The missing middle of AI infrastructure", "PARTNER CONTENT: Enterprises have reasons to bring inference home", "ai and ml"),
+      post(2, "From data to intelligence", "SPONSORED FEATURE: Most organizations aren't short of AI ambition", "ai and ml"),
+      post(3, "Apple wraps up another iPhone zero-day", "Citizen Lab credited with uncovering suspected spyware", "security"),
+      post(4, "Pour one out for TensorFlow as Google stops working on it", "PyTorch is victorious", "ai and ml"),
+      post(5, "Server industry revenue nearly doubles", "Buyers spent $227.6B in Q3, mostly on AI systems", "systems"),
+    ];
+    expect(toStories(register, posts, NOW).map((s) => s.url.slice(-1))).toEqual(["4", "5"]);
+  });
+
   it("keeps a discussion link when the feed has one", () => {
     const [story] = toStories(testSource, [item({ comments: "https://news.ycombinator.com/item?id=1" })], NOW);
     expect(story.discussion).toBe("https://news.ycombinator.com/item?id=1");
@@ -160,6 +184,26 @@ describe("search", () => {
     expect(titles("gpt-5.1")).toEqual(["GPT-5.1 benchmarks"]);
     expect(titles("c#")).toEqual(["C# gets an AI-powered compiler"]);
     expect(titles("swe-bench")).toEqual(["GPT-5.1 benchmarks"]);
+  });
+
+  it("finds names and words with an apostrophe, typed with or without it", () => {
+    const list = [cluster("O’Reilly doesn't sell its AI books"), cluster("Meta's new model"), cluster("Nothing else")];
+    const titles = (query: string) => search(list, query).map((c) => c.lead.title);
+    for (const query of ["O'Reilly", "o’reilly", "oreilly", "reilly", "doesn't", "doesnt"]) expect(titles(query), query).toEqual(["O’Reilly doesn't sell its AI books"]);
+    for (const query of ["Meta's", "metas", "meta"]) expect(titles(query), query).toEqual(["Meta's new model"]);
+  });
+
+  it("doesn't mind accents, hyphens or the punctuation around a pasted headline", () => {
+    const list = [cluster("Hannes Mühleisen joins Mistral"), cluster("GPT-5.2 is an open-weight model"), cluster("GPT 5.2 arrives in .NET")];
+    const count = (query: string) => search(list, query).length;
+    expect(count("Muhleisen")).toBe(1);
+    expect(count("mühleisen")).toBe(1);
+    expect(count("gpt-5.2")).toBe(2);
+    expect(count("“GPT 5.2”")).toBe(2);
+    expect(count("open weight model.")).toBe(1);
+    expect(count("open-weight, model")).toBe(1);
+    expect(count(".net")).toBe(1);
+    expect(count("-- ..")).toBe(0);
   });
 
   it("needs every word and ignores one-letter words", () => {
@@ -349,6 +393,15 @@ describe("time", () => {
 });
 
 describe("sources", () => {
+  it("knows a source by its name, however it's typed", () => {
+    expect(sourceNamed("The Verge")?.slug).toBe("the-verge");
+    expect(sourceNamed("  verge ")?.slug).toBe("the-verge");
+    expect(sourceNamed("bens bites")?.name).toBe("Ben's Bites");
+    expect(sourceNamed("OPENAI")?.slug).toBe("openai");
+    for (const query of ["", "a", "the", "verge gemini", "open", "models"]) expect(sourceNamed(query), query).toBeUndefined();
+    for (const source of SOURCES) expect(sourceNamed(source.name)?.slug, source.name).toBe(source.slug);
+  });
+
   it("has unique slugs, https feeds and a description for each", () => {
     expect(new Set(SOURCES.map((s) => s.slug)).size).toBe(SOURCES.length);
     for (const source of SOURCES) {
@@ -360,5 +413,49 @@ describe("sources", () => {
 
   it("has sample data for every source", () => {
     for (const source of SOURCES) expect(sampleItems(source.slug).length, source.slug).toBeGreaterThan(0);
+  });
+});
+
+// Feeds are other people's files. One with an odd or hostile post must not stall the server for everyone.
+describe("long and broken feed text", () => {
+  const LONG = 200_000;
+  const repeat = (part: string) => part.repeat(Math.ceil(LONG / part.length));
+  const quick = (work: () => unknown) => {
+    const start = performance.now();
+    work();
+    return performance.now() - start;
+  };
+
+  it.each([
+    ["unclosed brackets", "<"],
+    ["unclosed tags", "<a "],
+    ["unclosed scripts", "<script>"],
+    ["escaped unclosed tags", "&lt;b "],
+  ])("reads a summary of %s in time that grows with its length", (_, part) => {
+    expect(quick(() => plainText(repeat(part)))).toBeLessThan(1000);
+  });
+
+  it.each([
+    ["spaces", `<p>${" ".repeat(LONG)}x</p>`],
+    ["unclosed brackets", repeat("<")],
+    ["boilerplate that never ends", `<p>${repeat("the post appeared first on")}\n</p>`],
+    ["deeply nested quotes", `${"<blockquote>".repeat(5000)}x`],
+  ])("cleans a post of %s in time that grows with its length", (_, html) => {
+    expect(quick(() => cleanArticle(html, "https://example.com/a"))).toBeLessThan(1500);
+  });
+
+  it("still removes tags, scripts and styles, whatever is around them", () => {
+    expect(plainText("a<script>var x = '<p>'</script>b")).toBe("a b");
+    expect(plainText("a<STYLE type=x>p{}</STYLE >b<style>q{}</style>c")).toBe("a b c");
+    expect(plainText("a<script>never closed")).toBe("a never closed");
+    expect(plainText("one<br/>two</p>three")).toBe("one two three");
+    expect(plainText("5 < 6 and more")).toBe("5 < 6 and more");
+    expect(plainText("&lt;p&gt;Escaped &amp;amp; twice&lt;/p&gt;")).toBe("Escaped & twice");
+  });
+
+  it("shortens a headline that is really a whole article", () => {
+    const [story] = toStories(testSource, [item({ title: "word ".repeat(5000) })], NOW);
+    expect(story.title.length).toBeLessThanOrEqual(300);
+    expect(story.title.endsWith("…")).toBe(true);
   });
 });

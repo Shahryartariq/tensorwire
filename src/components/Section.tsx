@@ -84,7 +84,7 @@ export function Section({
             {clusters.length === 1 ? "1 story" : `${clusters.length} stories`} in the last three weeks
             {paged.pages > 1 && `, page ${paged.page} of ${paged.pages}`}.
           </p>
-          <NewSince newest={clusters[0]?.latest ?? 0} />
+          <NewSince newest={clusters[0]?.latest ?? 0} path={path} />
         </div>
       </div>
       <div className="columns">

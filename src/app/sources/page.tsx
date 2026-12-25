@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { FeedNote } from "@/components/FeedNote";
 import { Frame } from "@/components/Frame";
 import { getWire } from "@/lib/load";
 import { pageMeta } from "@/lib/site";
 import { KIND_LABEL, SOURCES } from "@/lib/sources";
-import { agoLong } from "@/lib/time";
 import type { SourceKind } from "@/lib/types";
 
 const description =
@@ -42,8 +42,6 @@ export default async function SourcesPage() {
             <ul className="source-list">
               {SOURCES.filter((s) => s.kind === kind).map((source) => {
                 const feed = wire.feeds.find((f) => f.slug === source.slug);
-                const count = feed?.stories ?? 0;
-                const readable = feed?.readable ?? 0;
                 return (
                   <li key={source.slug}>
                     <h3>
@@ -51,15 +49,7 @@ export default async function SourcesPage() {
                     </h3>
                     <p>{source.about}</p>
                     <p className="source-status">
-                      {feed?.ok ? (
-                        <span className="ok">
-                          {count === 1 ? "1 story" : `${count} stories`} in the last three weeks, checked{" "}
-                          {agoLong(feed.fetchedAt, wire.now)}
-                          {count > 0 && (readable > 0 ? `. ${readable} with the full post, readable here.` : ". Summaries only.")}
-                        </span>
-                      ) : (
-                        <span className="warn">Didn&apos;t load on the last check ({feed?.error ?? "unknown error"})</span>
-                      )}
+                      <FeedNote feed={feed} now={wire.now} />
                       <a href={source.homepage} rel="noopener">
                         Website
                       </a>

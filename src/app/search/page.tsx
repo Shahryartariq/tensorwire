@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { Frame } from "@/components/Frame";
 import { Pager } from "@/components/Pager";
 import { StoryList } from "@/components/StoryList";
-import { getWire, search, searchWords } from "@/lib/load";
+import { getWire, search, searchWords, sourceNamed } from "@/lib/load";
 import { pageCount, pageHref, paginate, readPage } from "@/lib/paging";
 import { TOPICS } from "@/lib/topics";
 
@@ -34,6 +34,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const wire = await getWire();
   const usable = searchWords(query).length > 0;
   const results = usable ? search(wire.clusters, query) : [];
+  const source = sourceNamed(query);
   const paged = paginate(results, page);
   if (!paged) redirect(pageHref("/search", pageCount(results.length), { q: query }));
   return (
@@ -50,6 +51,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                   ? "1 story found."
                   : `${results.length} stories found${paged.pages > 1 ? `, page ${paged.page} of ${paged.pages}` : ""}.`}
           </p>
+          {source && (
+            <p className="band-links">
+              <Link href={`/source/${source.slug}`}>See every story from {source.name}</Link>
+            </p>
+          )}
         </div>
       </div>
       <div className="page-body">
