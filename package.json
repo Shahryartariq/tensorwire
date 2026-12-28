@@ -16,7 +16,7 @@
   "dependencies": {
     "@next/third-parties": "^16.5.3",
     "entities": "^9.0.0",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
